@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en-AU"{% if theme in ("light", "dark") %} data-theme="{{ theme }}"{% endif %}>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#111418" media="(prefers-color-scheme: dark)">
+  <meta name="robots" content="noindex, nofollow">
+  <title>{% block title %}Dashboard{% endblock %} · AI attendant</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/app.css?v={{ version }}">
+  <script src="/static/app.js?v={{ version }}" defer></script>
+  {% block head %}{% endblock %}
+</head>
+<body{% if session %} data-csrf="{{ csrf_token }}"{% endif %}>
+  <a class="skip-link" href="#main">Skip to content</a>
+  {% if session %}
+  <header class="topbar">
+    <div class="topbar__inner">
+      <a class="brand" href="/live" aria-label="AI attendant dashboard home">
+        <svg class="icon brand__mark" aria-hidden="true"><use href="/static/icons.svg#phone"/></svg>
+        <span>AI attendant</span>
+      </a>
+      <span class="pill pill--unknown" id="engine-pill" role="status" aria-live="polite">
+        <span class="pill__dot" aria-hidden="true"></span><span class="pill__text">Engine</span>
+      </span>
+      <div class="topbar__actions">
+        <form method="post" action="/theme" class="theme-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          {% set next_theme = {"auto": "light", "light": "dark", "dark": "auto"}[theme] %}
+          <button class="icon-button" type="submit" name="theme" value="{{ next_theme }}"
+                  data-theme-toggle data-current="{{ theme }}"
+                  aria-label="Colour theme: {{ theme }}. Switch to {{ next_theme }}">
+            <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#{{ {'auto': 'contrast', 'light': 'sun', 'dark': 'moon'}[theme] }}"/></svg>
+          </button>
+        </form>
+        <form method="post" action="/logout">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button class="button button--ghost button--small" type="submit">Sign out</button>
+        </form>
+      </div>
+    </div>
+    <nav class="nav" aria-label="Main">
+      {% set items = [
+        ("/live", "Live", "pulse"),
+        ("/calls", "Calls", "list"),
+        ("/messages", "Messages", "inbox"),
+        ("/lists", "Lists", "shield"),
+        ("/settings", "Settings", "sliders"),
+        ("/stats", "Stats", "chart"),
+        ("/health", "Health", "heart"),
+      ] %}
+      {% for href, label, icon in items %}
+      <a href="{{ href }}" class="nav__link"{% if path == href or path.startswith(href ~ "/") %} aria-current="page"{% endif %}>
+        <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#{{ icon }}"/></svg>
+        <span>{{ label }}</span>
+      </a>
+      {% endfor %}
+    </nav>
+  </header>
+  {% endif %}
+  <main id="main" class="{% block main_class %}page{% endblock %}" tabindex="-1">
+    {% if notice %}
+    <div class="notice" role="status">
+      <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#check"/></svg>
+      <span>{{ notice }}</span>
+    </div>
+    {% endif %}
+    {% block content %}{% endblock %}
+  </main>
+  {% if session %}
+  <footer class="footer">
+    <span>nec-ai-attendant-dashboard {{ version }}</span>
+    <span aria-hidden="true">·</span>
+    <span>LAN use only</span>
+  </footer>
+  <div class="toasts" id="toasts" aria-live="polite" aria-atomic="false"></div>
+  {% endif %}
+  {% block scripts %}{% endblock %}
+</body>
+</html>

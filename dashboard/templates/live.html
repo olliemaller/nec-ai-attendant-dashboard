@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% from "_macros.html" import turn_item, outcome_badge, mode_badge, caller_label, icon %}
+{% block title %}Live{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Live</h1>
+    <p class="muted">Calls appear here as the attendant answers them.</p>
+  </div>
+  <span class="conn" id="live-conn" data-state="connecting" role="status" aria-live="polite">
+    <span class="conn__dot" aria-hidden="true"></span><span class="conn__text">Connecting…</span>
+  </span>
+</div>
+
+<section class="tiles" aria-label="Current status">
+  <div class="tile">
+    <div class="tile__label">Answering outside line</div>
+    <div class="tile__value" id="tile-answering">
+      {% if status %}{{ "On" if status.answering_outside else "Off" }}{% else %}—{% endif %}
+    </div>
+    <a class="tile__link" href="/settings">Change</a>
+  </div>
+  <div class="tile">
+    <div class="tile__label">Active calls</div>
+    <div class="tile__value" id="tile-active">{{ status.active_calls if status else "—" }}</div>
+  </div>
+  <div class="tile">
+    <div class="tile__label">Last call</div>
+    <div class="tile__value tile__value--sm">{{ status.last_call_at | datetime if status else "—" }}</div>
+  </div>
+  <div class="tile">
+    <div class="tile__label">Engine</div>
+    <div class="tile__value tile__value--sm">{% if status %}{{ status.version }}{% else %}<span class="text-bad">Unreachable</span>{% endif %}</div>
+    <a class="tile__link" href="/health">Health</a>
+  </div>
+</section>
+
+<div class="grid grid--live">
+  <section class="card live-call" aria-labelledby="live-title" id="live-call"
+           data-call-id="{{ active.id if active else '' }}"
+           data-started="{{ active.started_at | isotime if active else '' }}">
+    <div class="card__head">
+      <div>
+        <h2 id="live-title">
+          <span id="live-caller">{% if active %}{{ caller_label(active) }}{% else %}No call in progress{% endif %}</span>
+        </h2>
+        <p class="muted" id="live-sub">
+          {% if active %}{{ active.caller | phone }} · {{ active.mode | mode_label }} · started {{ active.started_at | clock }}{% else %}Waiting for the next call.{% endif %}
+        </p>
+      </div>
+      <div class="live-call__status">
+        <span id="live-badge">{% if active %}<span class="badge badge--live">In progress</span>{% endif %}</span>
+        <span class="timer" id="live-timer" aria-label="Call length">{% if active %}0:00{% endif %}</span>
+      </div>
+    </div>
+    <ol class="transcript" id="live-transcript" aria-live="polite" aria-relevant="additions">
+      {% if active %}{% for t in active.turns or [] %}{{ turn_item(t) }}{% endfor %}{% endif %}
+    </ol>
+    <div class="empty empty--inline" id="live-empty"{% if active %} hidden{% endif %}>
+      {{ icon("pulse", "icon icon--lg") }}
+      <p>The transcript streams in here, turn by turn.</p>
+    </div>
+    <div class="live-call__foot" id="live-foot" hidden>
+      <a class="button" id="live-detail" href="#">Open call</a>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="recent-title">
+    <div class="card__head">
+      <h2 id="recent-title">Recent calls</h2>
+      <a href="/calls" class="link-arrow">All calls</a>
+    </div>
+    <ul class="list" id="recent-list">
+      {% for c in recent %}
+      <li>
+        <a class="list__row" href="/calls/{{ c.id }}">
+          <span class="list__main">
+            <strong>{{ caller_label(c) }}</strong>
+            <span class="muted">{{ c.started_at | datetime }} · {{ c.duration_s | duration }}</span>
+          </span>
+          {{ outcome_badge(c.outcome) }}
+        </a>
+      </li>
+      {% else %}
+      <li class="muted list__empty">No calls yet.</li>
+      {% endfor %}
+    </ul>
+  </section>
+</div>
+<template id="tpl-turn">
+  <li class="turn">
+    <div class="turn__who"></div>
+    <div class="bubble"><p></p></div>
+    <div class="turn__meta"></div>
+  </li>
+</template>
+{% endblock %}
+{% block scripts %}<script src="/static/live.js?v={{ version }}" defer></script>{% endblock %}

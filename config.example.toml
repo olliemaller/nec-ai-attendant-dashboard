@@ -1,0 +1,34 @@
+# nec-ai-attendant-dashboard configuration.
+# Copy to dashboard.toml (or /etc/nec-ai-attendant-dashboard/dashboard.toml) and edit.
+# Keep this file readable only by the service user: it holds the engine token.
+
+[server]
+# Address to listen on. 127.0.0.1 is local only; use the LXC's LAN address (for example
+# 192.0.2.20) or 0.0.0.0 to reach it from the LAN. Never forward this port to the internet.
+bind = "127.0.0.1"
+port = 8098
+# Random string of at least 32 characters used to sign session cookies. Generate one with:
+#   python -c "import secrets; print(secrets.token_urlsafe(48))"
+# If empty, a random key is used and everyone is signed out on each restart.
+secret_key = ""
+# Set to true when you serve the dashboard over HTTPS (for example behind a LAN reverse proxy).
+cookie_secure = false
+session_hours = 12
+timezone = "Australia/Melbourne"
+
+[engine]
+# Where the nec-ai-attendant engine's HTTP API listens.
+url = "http://127.0.0.1:8099"
+# Must match the engine's api_token. It stays on the server and is never sent to browsers.
+token = ""
+timeout_s = 5
+
+[auth]
+username = "admin"
+# argon2 hash of the admin password. Create one with:
+#   python -m dashboard hash-password
+password_hash = ""
+# Failed sign-ins allowed per client address within the window, and across all clients.
+login_attempts = 5
+login_window_s = 900
+login_global_attempts = 50

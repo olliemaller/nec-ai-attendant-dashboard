@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+
+# Tools
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Local configuration holds the engine token and password hash: never commit it.
+dashboard.toml
+*.local.toml
+.env
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store

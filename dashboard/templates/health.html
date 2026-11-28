@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon %}
+{% block title %}Health{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Health</h1>
+    <p class="muted">Engine status and the models it is running.</p>
+  </div>
+  <a class="button" href="/health">{{ icon("refresh") }} Refresh</a>
+</div>
+<div class="grid grid--two">
+  <section class="card" aria-labelledby="engine-title">
+    <div class="card__head">
+      <h2 id="engine-title">Engine</h2>
+      {% if status %}
+      <span class="status status--good">{{ icon("check") }} Reachable</span>
+      {% else %}
+      <span class="status status--bad">{{ icon("alert") }} Unreachable</span>
+      {% endif %}
+    </div>
+    {% if status %}
+    {% set up = status.uptime_s or 0 %}
+    <dl class="kv">
+      <dt>Version</dt><dd>{{ status.version }}</dd>
+      <dt>Uptime</dt><dd>{{ (up // 86400) | int }} d {{ ((up % 86400) // 3600) | int }} h {{ ((up % 3600) // 60) | int }} min</dd>
+      <dt>Answering outside line</dt><dd>{{ "On" if status.answering_outside else "Off" }}</dd>
+      <dt>Active calls</dt><dd>{{ status.active_calls }}</dd>
+      <dt>Last call</dt><dd>{{ status.last_call_at | datetime }}</dd>
+    </dl>
+    {% else %}
+    <div class="alert alert--error" role="alert">{{ error }}</div>
+    <p class="muted">Check that the engine is running, that <code>engine.url</code> points at it and that <code>engine.token</code> matches its <code>api_token</code>.</p>
+    {% endif %}
+  </section>
+  <section class="card" aria-labelledby="models-title">
+    <div class="card__head"><h2 id="models-title">Models</h2></div>
+    {% if status and status.models %}
+    <dl class="kv">
+      <dt>Speech-to-text</dt><dd class="mono">{{ status.models.stt or "—" }}</dd>
+      <dt>Language model</dt><dd class="mono">{{ status.models.llm or "—" }}</dd>
+      <dt>Text-to-speech</dt><dd class="mono">{{ status.models.tts or "—" }}</dd>
+    </dl>
+    {% else %}
+    <p class="muted">Model details appear once the engine is reachable.</p>
+    {% endif %}
+  </section>
+  <section class="card" aria-labelledby="dash-title">
+    <div class="card__head"><h2 id="dash-title">Dashboard</h2></div>
+    <dl class="kv">
+      <dt>Version</dt><dd>{{ version }}</dd>
+      <dt>Engine address</dt><dd class="mono">{{ engine_url }}</dd>
+      <dt>Live events</dt><dd><span class="conn" id="live-conn" data-state="connecting"><span class="conn__dot" aria-hidden="true"></span><span class="conn__text">Checking…</span></span></dd>
+    </dl>
+  </section>
+</div>
+{% endblock %}
+{% block scripts %}<script src="/static/live.js?v={{ version }}" defer></script>{% endblock %}

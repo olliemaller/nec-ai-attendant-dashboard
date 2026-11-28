@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Sign in{% endblock %}
+{% block main_class %}auth{% endblock %}
+{% block content %}
+<section class="auth__card card" aria-labelledby="login-title">
+  <div class="auth__brand">
+    <svg class="icon icon--lg" aria-hidden="true"><use href="/static/icons.svg#phone"/></svg>
+  </div>
+  <h1 id="login-title">AI attendant</h1>
+  <p class="muted">Sign in to the household dashboard.</p>
+  {% if error %}
+  <div class="alert alert--error" role="alert">{{ error }}</div>
+  {% endif %}
+  <form method="post" action="/login" class="stack">
+    <input type="hidden" name="csrf_token" value="{{ login_token }}">
+    <input type="hidden" name="next" value="{{ next }}">
+    <div class="field">
+      <label for="username">Username</label>
+      <input id="username" name="username" type="text" autocomplete="username" required
+             autocapitalize="none" spellcheck="false" value="{{ username or '' }}" {% if not username %}autofocus{% endif %}>
+    </div>
+    <div class="field">
+      <label for="password">Password</label>
+      <input id="password" name="password" type="password" autocomplete="current-password" required {% if username %}autofocus{% endif %}>
+    </div>
+    <button class="button button--primary button--block" type="submit">Sign in</button>
+  </form>
+  <p class="auth__foot muted">For use on your home network only.</p>
+</section>
+{% endblock %}

@@ -1,0 +1,146 @@
+"""Every page renders against the mock engine with the expected content."""
+
+from __future__ import annotations
+
+import re
+
+
+def test_live(authed):
+    resp = authed.get("/live")
+    assert resp.status_code == 200
+    assert "Recent calls" in resp.text
+    assert "Answering outside line" in resp.text
+    assert 'src="/static/live.js' in resp.text
+    assert 'aria-current="page"' in resp.text
+
+
+def test_live_shows_call_in_progress(authed, mock_engine):
+    state = mock_engine.state.mock
+    call = dict(state.calls[0], id=99999, ended_at=None, outcome=None, caller_name="Riley")
+    state.calls.insert(0, call)
+    resp = authed.get("/live")
+    assert "In progress" in resp.text
+    assert 'data-call-id="99999"' in resp.text
+    assert "Riley" in resp.text
+
+
+def test_calls_list_and_filters(authed):
+    resp = authed.get("/calls")
+    assert resp.status_code == 200
+    assert resp.text.count('class="row-link"') == 200  # one page
+    assert "Older calls" in resp.text
+    transfers = authed.get("/calls?outcome=transfer")
+    assert "Message taken</span>" not in transfers.text
+    assert "Transferred" in transfers.text
+    internal = authed.get("/calls?mode=internal")
+    assert "Outside line</td>" not in internal.text
+    by_number = authed.get("/calls?q=0491 570 157")
+    assert "Taylor" in by_number.text
+    assert "Casey" not in by_number.text
+    by_name = authed.get("/calls?q=casey")
+    assert "0491 570 110" in by_name.text
+    long_calls = authed.get("/calls?min_s=120")
+    assert "No calls match these filters." in long_calls.text
+
+
+def test_calls_pagination(authed, mock_engine):
+    first = authed.get("/calls")
+    older = re.search(r'href="(/calls\?before=\d+)"', first.text).group(1)
+    second = authed.get(older)
+    assert second.status_code == 200
+    assert "Newest" in second.text
+    assert authed.get("/calls?before=../../x").status_code == 200  # ignored, not passed on
+
+
+def test_call_detail(authed, mock_engine):
+    call = next(c for c in mock_engine.state.mock.calls if c["outcome"] == "message" and c["recording"])
+    resp = authed.get(f"/calls/{call['id']}")
+    assert resp.status_code == 200
+    text = resp.text
+    assert "Transcript" in text
+    assert 'class="chip"' in text and "take_message" in text  # tool chip
+    assert "First words" in text and "STT" in text and "LLM" in text
+    assert f'src="/calls/{call["id"]}/recording"' in text
+    assert "Download WAV" in text
+    assert "Message taken" in text
+    assert "turn--caller" in text and "turn--attendant" in text
+
+
+def test_call_detail_without_recording(authed, mock_engine):
+    call = next(c for c in mock_engine.state.mock.calls if not c["recording"])
+    resp = authed.get(f"/calls/{call['id']}")
+    assert "This call was not recorded." in resp.text
+    assert "<audio" not in resp.text
+
+
+def test_messages(authed, mock_engine):
+    resp = authed.get("/messages")
+    assert resp.status_code == 200
+    new = [m for m in mock_engine.state.mock.messages if m["status"] == "new"]
+    assert resp.text.count('class="card message message--new"') == len(new)
+    assert 'href="tel:' in resp.text
+    assert "Mark done" in resp.text
+    done = authed.get("/messages?status=done")
+    assert "Mark as new" in done.text
+    assert authed.get("/messages?status=bogus").status_code == 200
+
+
+def test_lists(authed):
+    resp = authed.get("/lists")
+    assert resp.status_code == 200
+    assert "Allow list" in resp.text and "Block list" in resp.text
+    assert "0491 570 313" in resp.text
+    assert "Edit as text" in resp.text
+
+
+def test_settings(authed):
+    resp = authed.get("/settings")
+    assert resp.status_code == 200
+    assert 'id="answering_outside"' in resp.text and "checked" in resp.text
+    assert 'value="en_GB-alba-medium"' in resp.text
+    assert 'value="900"' in resp.text
+    assert "calls may be recorded" in resp.text
+
+
+def test_stats(authed):
+    resp = authed.get("/stats")
+    assert resp.status_code == 200
+    assert resp.text.count('<svg class="chart"') == 2
+    assert "Calls per day" in resp.text
+    assert "Show the numbers as a table" in resp.text
+    week = authed.get("/stats?days=7")
+    assert week.text.count('<tr><th scope="row">') == 7
+    assert authed.get("/stats?days=abc").status_code == 200
+
+
+def test_health(authed):
+    resp = authed.get("/health")
+    assert resp.status_code == 200
+    assert "Reachable" in resp.text
+    assert "faster-whisper" in resp.text and "qwen2.5" in resp.text and "piper" in resp.text
+
+
+def test_theme_cookie(authed):
+    token = re.search(r'name="csrf_token" value="([^"]+)"', authed.get("/live").text).group(1)
+    authed.post("/theme", data={"csrf_token": token, "theme": "dark"})
+    assert 'data-theme="dark"' in authed.get("/live").text
+    authed.cookies.set("nad_theme", "<x>")
+    assert "data-theme" not in authed.get("/live").text.split("<head>")[0]
+
+
+def test_static_assets(client):
+    for path in (
+        "/static/app.css",
+        "/static/app.js",
+        "/static/live.js",
+        "/static/icons.svg",
+        "/static/favicon.svg",
+    ):
+        assert client.get(path).status_code == 200, path
+
+
+def test_login_page(client):
+    resp = client.get("/login")
+    assert resp.status_code == 200
+    assert 'autocomplete="current-password"' in resp.text
+    assert "Sign out" not in resp.text

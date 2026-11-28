@@ -1,0 +1,339 @@
+"""A mock attendant engine implementing the CONTRACT HTTP API with fictional data.
+
+Run it with ``python -m dashboard.mock_engine`` and point the dashboard at it.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import copy
+import hmac
+import random
+import time
+from datetime import datetime, timedelta
+from functools import lru_cache
+from typing import Annotated
+
+from fastapi import Body, FastAPI, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
+from fastapi.responses import Response
+
+from .audio import make_wav
+from .data import INTERNAL_CALLERS, OUTCOMES, OUTSIDE_CALLERS, TZ, build_turns, generate
+
+SETTINGS_KEYS = {
+    "answering_outside": bool,
+    "voice": str,
+    "barge_rms": int,
+    "barge_echo_factor": float,
+    "max_call_seconds": int,
+    "record_calls": bool,
+}
+SUMMARY_KEYS = (
+    "id",
+    "started_at",
+    "ended_at",
+    "caller",
+    "caller_name",
+    "mode",
+    "outcome",
+    "target",
+    "duration_s",
+    "first_words_ms_avg",
+    "recording",
+)
+
+
+class MockState:
+    def __init__(self, seed: int = 7):
+        self.started = time.monotonic()
+        self.rng = random.Random(seed + 1)
+        self.calls, self.messages = generate(seed=seed)
+        self.allow = ["0491570156", "0491570157"]
+        self.block = ["0491570313"]
+        self.settings = {
+            "answering_outside": True,
+            "voice": "en_GB-alba-medium",
+            "barge_rms": 900,
+            "barge_echo_factor": 2.5,
+            "max_call_seconds": 300,
+            "record_calls": True,
+        }
+        self.clients: set[WebSocket] = set()
+
+    def next_call_id(self) -> int:
+        return max((c["id"] for c in self.calls), default=1000) + 1
+
+    def next_message_id(self) -> int:
+        return max((m["id"] for m in self.messages), default=500) + 1
+
+    async def broadcast(self, kind: str, data: dict) -> None:
+        dead = []
+        for ws in list(self.clients):
+            try:
+                await ws.send_json({"type": kind, "data": data})
+            except Exception:
+                dead.append(ws)
+        for ws in dead:
+            self.clients.discard(ws)
+
+
+def summary(call: dict) -> dict:
+    return {k: call.get(k) for k in SUMMARY_KEYS}
+
+
+def create_mock_app(
+    token: str = "mock-token",
+    seed: int = 7,
+    sim_interval: float = 30.0,
+    turn_delay: float = 2.0,
+) -> FastAPI:
+    state = MockState(seed)
+    background: set[asyncio.Task] = set()
+
+    async def simulate_call() -> None:
+        rng = state.rng
+        mode = "outside" if rng.random() < 0.8 else "internal"
+        caller, caller_name = rng.choice(OUTSIDE_CALLERS if mode == "outside" else INTERNAL_CALLERS)
+        outcome = rng.choice(OUTCOMES)
+        turns, target, message = build_turns(rng, mode, outcome, caller_name)
+        started = datetime.now(TZ)
+        call = {
+            "id": state.next_call_id(),
+            "started_at": started.isoformat(timespec="seconds"),
+            "ended_at": None,
+            "caller": caller,
+            "caller_name": caller_name,
+            "mode": mode,
+            "outcome": None,
+            "target": None,
+            "duration_s": None,
+            "first_words_ms_avg": None,
+            "recording": mode == "outside" and state.settings["record_calls"],
+            "turns": [],
+        }
+        state.calls.insert(0, call)
+        del state.calls[1500:]
+        await state.broadcast("call_started", summary(call))
+        for turn in turns:
+            await asyncio.sleep(turn_delay * (0.3 if turn["role"] in ("tool", "system") else 1))
+            turn = {**turn, "t_ms": int((datetime.now(TZ) - started).total_seconds() * 1000)}
+            call["turns"].append(turn)
+            await state.broadcast("turn", {"call_id": call["id"], **turn})
+        await asyncio.sleep(turn_delay * 0.5)
+        ended = datetime.now(TZ)
+        fw = [t["first_words_ms"] for t in turns if t["role"] == "attendant" and t["llm_ms"]]
+        call.update(
+            ended_at=ended.isoformat(timespec="seconds"),
+            outcome=outcome,
+            target=target,
+            duration_s=round((ended - started).total_seconds(), 1),
+            first_words_ms_avg=round(sum(fw) / len(fw)) if fw else None,
+        )
+        await state.broadcast("call_ended", summary(call))
+        if message:
+            msg = {
+                "id": state.next_message_id(),
+                "call_id": call["id"],
+                "created_at": call["ended_at"],
+                "for_person": target,
+                "caller_name": caller_name or "Unknown caller",
+                "callback_number": caller if mode == "outside" else None,
+                "message": message,
+                "status": "new",
+            }
+            state.messages.insert(0, msg)
+            await state.broadcast("message", msg)
+
+    async def simulator() -> None:
+        while True:
+            await asyncio.sleep(sim_interval)
+            if state.settings["answering_outside"] or state.rng.random() < 0.3:
+                await simulate_call()
+
+    @contextlib.asynccontextmanager
+    async def lifespan(_app: FastAPI):
+        task = asyncio.create_task(simulator()) if sim_interval > 0 else None
+        yield
+        if task:
+            task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await task
+
+    app = FastAPI(title="Mock NEC AI attendant engine", lifespan=lifespan, docs_url=None, redoc_url=None)
+    app.state.mock = state
+    app.state.simulate_call = simulate_call
+
+    def authorised(headers) -> bool:
+        value = headers.get("authorization", "")
+        return value.startswith("Bearer ") and hmac.compare_digest(value[7:], token)
+
+    @app.middleware("http")
+    async def auth(request: Request, call_next):
+        if request.url.path.startswith("/api/") and not authorised(request.headers):
+            return Response('{"error":"unauthorised"}', status_code=401, media_type="application/json")
+        return await call_next(request)
+
+    def find_call(call_id: str) -> dict:
+        for call in state.calls:
+            if str(call["id"]) == call_id:
+                return call
+        raise HTTPException(404, "no such call")
+
+    @app.get("/api/status")
+    async def status():
+        active = sum(1 for c in state.calls[:5] if not c.get("ended_at"))
+        last = next((c["started_at"] for c in state.calls), None)
+        return {
+            "version": "0.1.0-mock",
+            "uptime_s": int(time.monotonic() - state.started) + 86_400 * 3 + 3_600 * 5,
+            "answering_outside": state.settings["answering_outside"],
+            "active_calls": active,
+            "models": {
+                "stt": "faster-whisper small.en (int8)",
+                "tts": f"piper {state.settings['voice']}",
+                "llm": "qwen2.5:7b-instruct-q4_K_M",
+            },
+            "last_call_at": last,
+        }
+
+    @app.get("/api/calls")
+    async def calls(limit: int = Query(50, ge=1, le=500), before: str | None = None):
+        rows = state.calls
+        if before:
+            try:
+                b = int(before)
+            except ValueError as exc:
+                raise HTTPException(400, "bad before") from exc
+            rows = [c for c in rows if c["id"] < b]
+        return [summary(c) for c in rows[:limit]]
+
+    @app.get("/api/calls/{call_id}")
+    async def call(call_id: str):
+        c = find_call(call_id)
+        return {**summary(c), "turns": copy.deepcopy(c["turns"])}
+
+    @lru_cache(maxsize=64)
+    def wav_for(call_id: int, n_turns: int) -> bytes:
+        c = find_call(str(call_id))
+        return make_wav(c["turns"])
+
+    @app.get("/api/calls/{call_id}/recording")
+    async def recording(call_id: str):
+        c = find_call(call_id)
+        if not c.get("recording") or not c.get("ended_at"):
+            raise HTTPException(404, "no recording")
+        return Response(wav_for(c["id"], len(c["turns"])), media_type="audio/wav")
+
+    @app.get("/api/messages")
+    async def messages(status: str = Query("new", pattern="^(new|done|all)$")):
+        if status == "all":
+            return state.messages
+        return [m for m in state.messages if m["status"] == status]
+
+    @app.post("/api/messages/{message_id}")
+    async def message_status(message_id: str, body: Annotated[dict, Body()]):
+        if body.get("status") not in ("new", "done"):
+            raise HTTPException(400, "status must be new or done")
+        for m in state.messages:
+            if str(m["id"]) == message_id:
+                m["status"] = body["status"]
+                return m
+        raise HTTPException(404, "no such message")
+
+    @app.get("/api/lists/{kind}")
+    async def get_list(kind: str):
+        if kind not in ("allow", "block"):
+            raise HTTPException(404, "no such list")
+        return getattr(state, kind)
+
+    @app.put("/api/lists/{kind}")
+    async def put_list(kind: str, body: Annotated[list, Body()]):
+        if kind not in ("allow", "block"):
+            raise HTTPException(404, "no such list")
+        if not all(isinstance(n, str) for n in body):
+            raise HTTPException(400, "list of strings expected")
+        setattr(state, kind, list(body))
+        return getattr(state, kind)
+
+    @app.get("/api/settings")
+    async def get_settings():
+        return state.settings
+
+    @app.put("/api/settings")
+    async def put_settings(body: Annotated[dict, Body()]):
+        for key, value in body.items():
+            kind = SETTINGS_KEYS.get(key)
+            if kind is None:
+                raise HTTPException(400, f"unknown setting {key}")
+            if kind is float and isinstance(value, int) and not isinstance(value, bool):
+                value = float(value)
+            if not isinstance(value, kind) or (kind is int and isinstance(value, bool)):
+                raise HTTPException(400, f"{key} must be {kind.__name__}")
+            state.settings[key] = value
+        return state.settings
+
+    @app.get("/api/stats")
+    async def stats(days: int = Query(30, ge=1, le=365)):
+        today = datetime.now(TZ).date()
+        first = today - timedelta(days=days - 1)
+        per_day = {
+            (first + timedelta(days=i)).isoformat(): {"calls": 0, "messages": 0, "transfers": 0}
+            for i in range(days)
+        }
+        fw, stt, llm = [], [], []
+        for c in state.calls:
+            d = c["started_at"][:10]
+            if d not in per_day:
+                continue
+            per_day[d]["calls"] += 1
+            if c.get("outcome") == "transfer":
+                per_day[d]["transfers"] += 1
+            for t in c["turns"]:
+                if t.get("first_words_ms") and t.get("llm_ms"):
+                    fw.append(t["first_words_ms"])
+                if t.get("stt_ms"):
+                    stt.append(t["stt_ms"])
+                if t.get("llm_ms"):
+                    llm.append(t["llm_ms"])
+        for m in state.messages:
+            d = m["created_at"][:10]
+            if d in per_day:
+                per_day[d]["messages"] += 1
+
+        def avg(xs):
+            return round(sum(xs) / len(xs)) if xs else None
+
+        return {
+            "per_day": [{"date": d, **v} for d, v in per_day.items()],
+            "avg_first_words_ms": avg(fw),
+            "avg_stt_ms": avg(stt),
+            "avg_llm_ms": avg(llm),
+        }
+
+    @app.post("/mock/simulate")
+    async def mock_simulate(request: Request):
+        """Mock-only helper: start a simulated call now (needs the token)."""
+        if not authorised(request.headers):
+            raise HTTPException(401, "unauthorised")
+        task = asyncio.create_task(simulate_call())
+        background.add(task)
+        task.add_done_callback(background.discard)
+        return {"ok": True}
+
+    @app.websocket("/api/events")
+    async def events(ws: WebSocket):
+        if not authorised(ws.headers):
+            await ws.close(code=4401)
+            return
+        await ws.accept()
+        state.clients.add(ws)
+        try:
+            while True:
+                await ws.receive_text()
+        except WebSocketDisconnect:
+            pass
+        finally:
+            state.clients.discard(ws)
+
+    return app

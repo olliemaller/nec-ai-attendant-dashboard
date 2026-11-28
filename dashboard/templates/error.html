@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<section class="card empty" aria-labelledby="error-title">
+  <svg class="icon icon--lg" aria-hidden="true"><use href="/static/icons.svg#alert"/></svg>
+  <h1 id="error-title">{{ title }}</h1>
+  <p>{{ message }}</p>
+  <p><a class="button" href="{{ path }}">Try again</a> {% if session %}<a class="button button--ghost" href="/health">Check engine health</a>{% else %}<a class="button button--ghost" href="/login">Sign in</a>{% endif %}</p>
+</section>
+{% endblock %}

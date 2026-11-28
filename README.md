@@ -1,0 +1,239 @@
+# nec-ai-attendant-dashboard
+
+A self-hosted web dashboard for [nec-ai-attendant](https://github.com/olliemaller/nec-ai-attendant),
+the AI phone attendant for NEC phone systems. Watch calls live, read transcripts with per-turn
+timings, play recordings, clear the message inbox, manage allow and block lists and change the
+attendant's settings from any phone or laptop on your home network.
+
+The dashboard only talks to the engine's HTTP API. It never touches the engine's database, and
+the engine's API token stays on the server.
+
+How the whole system fits together is written up in
+[nec-ai-attendant-writeup](https://github.com/olliemaller/nec-ai-attendant-writeup).
+
+> **Keep it on your LAN.** This is a single-user admin tool for a home network. Do not forward
+> its port to the internet. If you need it away from home, use a VPN (WireGuard, Tailscale) to
+> reach your LAN instead.
+
+![Live call view](docs/screenshots/live-light.png)
+
+## Features
+
+- **Live**: the call in progress, with the transcript streaming in turn by turn over the
+  engine's `/api/events` WebSocket, a call timer and a toast when a message is taken.
+- **Calls**: every call with caller, mode, outcome, duration and average first-words latency.
+  Filter by caller name or number, mode, outcome and length.
+- **Call detail**: a chat-style transcript with speech-to-text, language model and first-words
+  timings on each turn, tool calls shown as chips (click for arguments and result), an audio
+  player for the recording and a WAV download.
+- **Messages**: new and done messages, one-tap call back, mark done or new.
+- **Allow and block lists**: add or remove numbers, or edit a list as text.
+- **Settings**: answering the outside line on or off, voice, barge-in level and echo factor,
+  maximum call length and call recording.
+- **Stats**: calls, messages and transfers per day over 7, 30 or 90 days, plus average
+  latencies, with a table view of the numbers.
+- **Health**: engine reachability, version, uptime and the STT, LLM and TTS models in use.
+- Light and dark themes (follows your system, or choose one), works on phones, keyboard and
+  screen-reader friendly, and loads nothing from the internet.
+
+## Screenshots
+
+| | |
+|---|---|
+| ![Calls](docs/screenshots/calls.png) | ![Call detail](docs/screenshots/call-detail.png) |
+| ![Messages](docs/screenshots/messages.png) | ![Stats](docs/screenshots/stats.png) |
+| ![Settings](docs/screenshots/settings.png) | ![Lists](docs/screenshots/lists.png) |
+| ![Live, dark theme](docs/screenshots/live-dark.png) | ![Health](docs/screenshots/health.png) |
+
+<p>
+  <img src="docs/screenshots/mobile-messages.png" alt="Messages on a phone" width="260">
+  <img src="docs/screenshots/mobile-calls.png" alt="Calls on a phone" width="260">
+</p>
+
+All screenshots use the built-in mock engine and fictional data.
+
+## Try it with the mock engine
+
+You don't need a phone system to try the dashboard. The mock engine implements the same API with
+fictional sample data (the Example household, numbers from the 0491 570 range reserved for
+fiction), simulates a live call every 30 seconds and generates WAV recordings from soft tones.
+
+```bash
+git clone https://github.com/olliemaller/nec-ai-attendant-dashboard.git
+cd nec-ai-attendant-dashboard
+python3 -m venv .venv && . .venv/bin/activate
+pip install -r requirements-dev.txt
+
+python -m dashboard.mock_engine &              # http://127.0.0.1:8099, token "mock-token"
+python -m dashboard --config config.demo.toml  # http://127.0.0.1:8098
+```
+
+Open <http://127.0.0.1:8098> and sign in as `admin` with the password `attendant-demo`.
+
+Mock engine options: `--port`, `--token`, `--seed`, `--interval` (seconds between simulated
+calls, `0` to turn them off) and `--turn-delay`.
+
+## Install
+
+You need Python 3.12 or newer and a running nec-ai-attendant engine with `api_token` set.
+
+### With pip
+
+```bash
+git clone https://github.com/olliemaller/nec-ai-attendant-dashboard.git
+cd nec-ai-attendant-dashboard
+python3 -m venv .venv && . .venv/bin/activate
+pip install -r requirements.txt
+
+cp config.example.toml dashboard.toml
+python -m dashboard hash-password        # paste the output into auth.password_hash
+python -c "import secrets; print(secrets.token_urlsafe(48))"   # paste into server.secret_key
+# set engine.url and engine.token, and server.bind if you want to reach it from the LAN
+python -m dashboard check-config
+python -m dashboard
+```
+
+`python -m dashboard` reads `./dashboard.toml`, then
+`/etc/nec-ai-attendant-dashboard/dashboard.toml`, or the file given with `--config`.
+
+### With Docker
+
+```bash
+docker build -t nec-ai-attendant-dashboard .
+docker run -d --name attendant-dashboard --restart unless-stopped \
+  -p 192.0.2.20:8098:8098 \
+  -v /srv/attendant-dashboard/dashboard.toml:/etc/nec-ai-attendant-dashboard/dashboard.toml:ro \
+  nec-ai-attendant-dashboard
+```
+
+Publish the port on your LAN address (here `192.0.2.20`), not on every interface. Inside the
+container the dashboard listens on `0.0.0.0:8098`. You can also pass settings as environment
+variables instead of a file (see the table below), for example `-e DASHBOARD_ENGINE_TOKEN=...`.
+
+### In a Proxmox LXC with systemd
+
+1. On the Proxmox host shell, create a small Debian container (1 core, 512 MB RAM and 4 GB disk
+   are plenty) with the community script, and give it a static LAN address:
+
+   ```bash
+   bash -c "$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/ct/debian.sh)"
+   ```
+
+   The dashboard can also share the engine's container if you prefer.
+
+2. Inside the container:
+
+   ```bash
+   apt update && apt install -y python3 python3-venv git
+   useradd --system --home-dir /opt/nec-ai-attendant-dashboard --shell /usr/sbin/nologin attendant-dashboard
+   git clone https://github.com/olliemaller/nec-ai-attendant-dashboard.git /opt/nec-ai-attendant-dashboard
+   cd /opt/nec-ai-attendant-dashboard
+   python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+
+   install -d -m 750 -o root -g attendant-dashboard /etc/nec-ai-attendant-dashboard
+   install -m 640 -o root -g attendant-dashboard config.example.toml /etc/nec-ai-attendant-dashboard/dashboard.toml
+   .venv/bin/python -m dashboard hash-password
+   nano /etc/nec-ai-attendant-dashboard/dashboard.toml   # password_hash, secret_key, engine url and token, bind
+   .venv/bin/python -m dashboard --config /etc/nec-ai-attendant-dashboard/dashboard.toml check-config
+
+   cp deploy/nec-ai-attendant-dashboard.service /etc/systemd/system/
+   systemctl daemon-reload
+   systemctl enable --now nec-ai-attendant-dashboard
+   journalctl -u nec-ai-attendant-dashboard -f
+   ```
+
+3. Browse to `http://<container address>:8098`.
+
+To update: `cd /opt/nec-ai-attendant-dashboard && git pull && .venv/bin/pip install -r requirements.txt && systemctl restart nec-ai-attendant-dashboard`.
+
+## Configuration
+
+Settings come from the TOML file; the environment variables override it.
+
+| Key | Environment variable | Default | Meaning |
+|---|---|---|---|
+| `server.bind` | `DASHBOARD_BIND` | `127.0.0.1` | Address to listen on. Use the host's LAN address, or `0.0.0.0` behind a firewall. |
+| `server.port` | `DASHBOARD_PORT` | `8098` | Port to listen on. |
+| `server.secret_key` | `DASHBOARD_SECRET_KEY` | random | Signs session cookies; at least 32 characters. If unset, a random key is used and sessions end on restart. |
+| `server.cookie_secure` | `DASHBOARD_COOKIE_SECURE` | `false` | Mark cookies `Secure`. Turn on when serving over HTTPS. |
+| `server.session_hours` | | `12` | How long a sign-in lasts. |
+| `server.timezone` | `DASHBOARD_TIMEZONE` | `Australia/Melbourne` | Time zone for dates and times on screen. |
+| `engine.url` | `DASHBOARD_ENGINE_URL` | `http://127.0.0.1:8099` | The engine's HTTP API. |
+| `engine.token` | `DASHBOARD_ENGINE_TOKEN` | empty | The engine's `api_token`. Never sent to browsers. |
+| `engine.timeout_s` | | `5` | Timeout for engine requests. |
+| `auth.username` | `DASHBOARD_USERNAME` | `admin` | The admin username. |
+| `auth.password_hash` | `DASHBOARD_PASSWORD_HASH` | required | argon2 hash from `python -m dashboard hash-password`. |
+| `auth.login_attempts` | | `5` | Failed sign-ins allowed per client address in the window. |
+| `auth.login_window_s` | | `900` | The rate-limit window in seconds. |
+| `auth.login_global_attempts` | | `50` | Failed sign-ins allowed across all addresses in the window. |
+
+`DASHBOARD_CONFIG` can point at the config file instead of `--config`.
+
+Commands:
+
+- `python -m dashboard` (or `python -m dashboard run --bind ... --port ...`) runs the dashboard.
+- `python -m dashboard hash-password` prints an argon2 hash. It reads the password from standard
+  input when that isn't a terminal.
+- `python -m dashboard check-config` validates the configuration and exits.
+
+## Security notes
+
+- **LAN only.** There is one admin account and no multi-factor sign-in. Never expose the port to
+  the internet; use a VPN to reach it from outside.
+- **Passwords** are stored only as argon2id hashes. Changing the hash signs every session out.
+- **Sessions** are HMAC-signed, `HttpOnly`, `SameSite=Strict` cookies that expire after
+  `session_hours`. Set `cookie_secure = true` if you put the dashboard behind HTTPS.
+- **CSRF**: every POST needs a per-session token and a same-origin `Origin` header when the
+  browser sends one. The sign-in form has its own token.
+- **Sign-in rate limit**: after `login_attempts` failures from one address within
+  `login_window_s`, sign-ins from it are refused (HTTP 429) until the window passes. A second,
+  overall limit slows down guessing from many addresses. Failed attempts are logged.
+- **Engine token**: the dashboard adds the bearer token on the server. Browsers only ever talk to
+  the dashboard, including for recordings and the live event stream.
+- **Headers**: a strict Content Security Policy (no inline scripts or styles, no third-party
+  hosts), `X-Frame-Options: DENY`, `nosniff`, `no-store` caching for pages and no server banner.
+- **Recordings** are personal information. The dashboard streams them only to a signed-in
+  session and never caches them. Check the call-recording laws in your state before turning
+  recording on.
+- The process needs no special privileges. The Docker image runs it as a non-root user, and the
+  systemd unit runs it as a system user with a read-only view of the system.
+
+## Development
+
+```bash
+pip install -r requirements-dev.txt
+ruff check . && ruff format --check .
+python -m pytest
+```
+
+The tests run the dashboard against the mock engine in-process (and on a real port for the
+WebSocket proxy), covering sign-in, rate limiting, sessions, CSRF, proxying, recordings,
+settings, lists, messages and every page.
+
+To refresh the screenshots:
+
+```bash
+pip install playwright && python -m playwright install chromium
+python -m dashboard.mock_engine --interval 12 --turn-delay 0.8 &
+python -m dashboard --config config.demo.toml &
+python scripts/screenshots.py
+```
+
+### Engine API used
+
+The dashboard uses the engine endpoints documented in the engine's README: `GET /api/status`,
+`GET /api/calls`, `GET /api/calls/{id}`, `GET /api/calls/{id}/recording`, `GET /api/messages`,
+`POST /api/messages/{id}`, `GET`/`PUT /api/lists/{allow|block}`, `GET`/`PUT /api/settings`,
+`GET /api/stats` and the `/api/events` WebSocket.
+
+## Related projects
+
+- [nec-ai-attendant](https://github.com/olliemaller/nec-ai-attendant): the engine.
+- [nec-ai-attendant-writeup](https://github.com/olliemaller/nec-ai-attendant-writeup): the story
+  and how-to.
+- [ha-nec-pbx](https://github.com/olliemaller/ha-nec-pbx): Home Assistant integration for NEC
+  phone systems.
+
+## Licence
+
+MIT. See [LICENSE](LICENSE).

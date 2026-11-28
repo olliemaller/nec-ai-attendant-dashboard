@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}Stats{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Stats</h1>
+    <p class="muted">The last {{ days }} days.</p>
+  </div>
+  <nav class="segmented" aria-label="Time range">
+    {% for r in ranges %}<a href="/stats?days={{ r }}"{% if r == days %} aria-current="page"{% endif %}>{{ r }} days</a>{% endfor %}
+  </nav>
+</div>
+
+<section class="tiles" aria-label="Totals and averages">
+  <div class="tile"><div class="tile__label">Calls</div><div class="tile__value">{{ totals.calls }}</div></div>
+  <div class="tile"><div class="tile__label">Messages</div><div class="tile__value">{{ totals.messages }}</div></div>
+  <div class="tile"><div class="tile__label">Transfers</div><div class="tile__value">{{ totals.transfers }}</div></div>
+  <div class="tile"><div class="tile__label">Avg first words</div><div class="tile__value">{{ data.avg_first_words_ms | ms }}</div></div>
+  <div class="tile"><div class="tile__label">Avg speech-to-text</div><div class="tile__value">{{ data.avg_stt_ms | ms }}</div></div>
+  <div class="tile"><div class="tile__label">Avg language model</div><div class="tile__value">{{ data.avg_llm_ms | ms }}</div></div>
+</section>
+
+<div class="grid grid--two">
+  <section class="card viz" aria-labelledby="calls-chart-title">
+    <div class="card__head"><h2 id="calls-chart-title">Calls per day</h2></div>
+    {{ calls_chart | safe }}
+  </section>
+  <section class="card viz" aria-labelledby="outcomes-chart-title">
+    <div class="card__head">
+      <h2 id="outcomes-chart-title">Messages and transfers per day</h2>
+      <ul class="legend" aria-label="Legend">
+        <li><span class="legend__swatch s1" aria-hidden="true"></span>Messages</li>
+        <li><span class="legend__swatch s2" aria-hidden="true"></span>Transfers</li>
+      </ul>
+    </div>
+    {{ outcomes_chart | safe }}
+  </section>
+</div>
+
+<details class="card disclosure">
+  <summary>Show the numbers as a table</summary>
+  <div class="table-scroll">
+    <table class="table">
+      <thead><tr><th scope="col">Date</th><th scope="col" class="num">Calls</th><th scope="col" class="num">Messages</th><th scope="col" class="num">Transfers</th></tr></thead>
+      <tbody>
+        {% for d in per_day | reverse %}
+        <tr><th scope="row">{{ d.date }}</th><td class="num">{{ d.calls }}</td><td class="num">{{ d.messages }}</td><td class="num">{{ d.transfers }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</details>
+{% endblock %}

@@ -1,0 +1,49 @@
+{% macro outcome_badge(outcome) -%}
+{% if outcome %}<span class="badge badge--{{ outcome | outcome_tone }}">{{ outcome | outcome_label }}</span>
+{%- else %}<span class="badge badge--live">In progress</span>{% endif %}
+{%- endmacro %}
+
+{% macro mode_badge(mode) -%}
+<span class="badge badge--outline">{{ mode | mode_label }}</span>
+{%- endmacro %}
+
+{% macro caller_label(call) -%}
+{% if call.caller_name %}{{ call.caller_name }}{% else %}{{ call.caller | phone }}{% endif %}
+{%- endmacro %}
+
+{% macro icon(name, cls="icon") -%}
+<svg class="{{ cls }}" aria-hidden="true"><use href="/static/icons.svg#{{ name }}"/></svg>
+{%- endmacro %}
+
+{% macro turn_item(turn) -%}
+{% set role = turn.role or "system" %}
+{% if role == "tool" %}
+<li class="turn turn--tool">
+  <details class="chip-details">
+    <summary class="chip">
+      {{ icon("tool") }}
+      <span class="chip__name">{{ turn.tool or "tool" }}</span>
+      {% if turn.args %}<span class="chip__args">{% for k, v in turn.args.items() %}{{ k }}: {{ v }}{% if not loop.last %}, {% endif %}{% endfor %}</span>{% endif %}
+    </summary>
+    <dl class="kv kv--compact">
+      <dt>Arguments</dt><dd><code>{{ turn.args | tojson }}</code></dd>
+      <dt>Result</dt><dd><code>{{ turn.result | tojson }}</code></dd>
+      <dt>At</dt><dd>{{ turn.t_ms | offset }}</dd>
+    </dl>
+  </details>
+</li>
+{% elif role == "system" %}
+<li class="turn turn--system"><span>{{ turn.text }}</span> <span class="muted">{{ turn.t_ms | offset }}</span></li>
+{% else %}
+<li class="turn turn--{{ role }}">
+  <div class="turn__who">{{ "Attendant" if role == "attendant" else "Caller" }}</div>
+  <div class="bubble"><p>{{ turn.text }}</p></div>
+  <div class="turn__meta">
+    <span>{{ turn.t_ms | offset }}</span>
+    {% if turn.stt_ms %}<span class="timing" title="Speech-to-text time">STT {{ turn.stt_ms | ms }}</span>{% endif %}
+    {% if turn.llm_ms %}<span class="timing" title="Language model time">LLM {{ turn.llm_ms | ms }}</span>{% endif %}
+    {% if turn.first_words_ms %}<span class="timing timing--key" title="Time until the caller heard the first words">First words {{ turn.first_words_ms | ms }}</span>{% endif %}
+  </div>
+</li>
+{% endif %}
+{%- endmacro %}

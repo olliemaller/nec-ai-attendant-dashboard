@@ -1,0 +1,143 @@
+"""Password hashing, signed session cookies, CSRF tokens and login rate limiting."""
+
+from __future__ import annotations
+
+import hashlib
+import hmac
+import json
+import secrets
+import time
+from collections import deque
+from dataclasses import dataclass
+
+from argon2 import PasswordHasher
+from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
+from itsdangerous import BadSignature, SignatureExpired, TimestampSigner
+
+SESSION_COOKIE = "nad_session"
+LOGIN_CSRF_COOKIE = "nad_login_csrf"
+
+_hasher = PasswordHasher()
+# A real hash to verify against when the username is wrong, so timing does not reveal it.
+_DUMMY_HASH = _hasher.hash(secrets.token_urlsafe(16))
+
+
+def hash_password(password: str) -> str:
+    return _hasher.hash(password)
+
+
+def verify_password(password_hash: str, password: str) -> bool:
+    try:
+        return _hasher.verify(password_hash, password)
+    except (VerifyMismatchError, VerificationError, InvalidHashError):
+        return False
+
+
+def check_login(settings, username: str, password: str) -> bool:
+    """Constant-ish time check of both username and password."""
+    user_ok = hmac.compare_digest(username.encode(), settings.username.encode())
+    pw_ok = verify_password(settings.password_hash if user_ok else _DUMMY_HASH, password)
+    return user_ok and pw_ok
+
+
+@dataclass
+class Session:
+    username: str
+    csrf: str
+    issued_at: float
+
+
+class SessionManager:
+    """Stateless sessions in an HMAC-signed, time-limited cookie.
+
+    The cookie carries a fingerprint of the password hash, so changing the admin
+    password signs every existing session out.
+    """
+
+    def __init__(self, secret_key: str, max_age_s: float, password_hash: str):
+        self.max_age_s = max_age_s
+        self._signer = TimestampSigner(secret_key, salt="nad-session")
+        self._login_signer = TimestampSigner(secret_key, salt="nad-login-csrf")
+        self._pw_fp = hashlib.sha256(password_hash.encode()).hexdigest()[:16]
+
+    def issue(self, username: str) -> tuple[str, Session]:
+        session = Session(username=username, csrf=secrets.token_urlsafe(32), issued_at=time.time())
+        payload = json.dumps({"u": username, "c": session.csrf, "p": self._pw_fp}, separators=(",", ":"))
+        return self._signer.sign(payload.encode()).decode(), session
+
+    def load(self, cookie: str | None) -> Session | None:
+        if not cookie:
+            return None
+        try:
+            raw, ts = self._signer.unsign(cookie, max_age=self.max_age_s, return_timestamp=True)
+            data = json.loads(raw)
+        except (BadSignature, SignatureExpired, ValueError):
+            return None
+        if not isinstance(data, dict) or data.get("p") != self._pw_fp:
+            return None
+        if not isinstance(data.get("u"), str) or not isinstance(data.get("c"), str):
+            return None
+        return Session(username=data["u"], csrf=data["c"], issued_at=ts.timestamp())
+
+    # Login-form CSRF (double submit with a signed cookie, before there is a session).
+    def issue_login_token(self) -> tuple[str, str]:
+        token = secrets.token_urlsafe(32)
+        return self._login_signer.sign(token.encode()).decode(), token
+
+    def check_login_token(self, cookie: str | None, submitted: str | None) -> bool:
+        if not cookie or not submitted:
+            return False
+        try:
+            token = self._login_signer.unsign(cookie, max_age=3600).decode()
+        except (BadSignature, SignatureExpired):
+            return False
+        return hmac.compare_digest(token, submitted)
+
+
+def csrf_matches(session: Session | None, submitted: str | None) -> bool:
+    if session is None or not submitted:
+        return False
+    return hmac.compare_digest(session.csrf, submitted)
+
+
+class LoginRateLimiter:
+    """Sliding-window limit on failed logins, per client address and overall."""
+
+    def __init__(self, per_client: int, window_s: int, overall: int, clock=time.monotonic):
+        self.per_client = per_client
+        self.window_s = window_s
+        self.overall = overall
+        self._clock = clock
+        self._failures: dict[str, deque[float]] = {}
+        self._all: deque[float] = deque()
+
+    def _prune(self, q: deque[float], now: float) -> None:
+        while q and now - q[0] > self.window_s:
+            q.popleft()
+
+    def retry_after(self, client: str) -> int:
+        """Seconds until ``client`` may try again, or 0 if allowed now."""
+        now = self._clock()
+        self._prune(self._all, now)
+        q = self._failures.get(client)
+        waits = []
+        if q is not None:
+            self._prune(q, now)
+            if len(q) >= self.per_client:
+                waits.append(self.window_s - (now - q[0]))
+            if not q:
+                self._failures.pop(client, None)
+        if len(self._all) >= self.overall:
+            waits.append(self.window_s - (now - self._all[0]))
+        return max(1, int(max(waits)) + 1) if waits else 0
+
+    def record_failure(self, client: str) -> None:
+        now = self._clock()
+        self._failures.setdefault(client, deque()).append(now)
+        self._all.append(now)
+        if len(self._failures) > 10_000:  # bound memory under a spray of addresses
+            oldest = next(iter(self._failures))
+            self._failures.pop(oldest, None)
+
+    def record_success(self, client: str) -> None:
+        self._failures.pop(client, None)

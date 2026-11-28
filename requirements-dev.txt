@@ -1,0 +1,5 @@
+-r requirements.txt
+numpy>=1.26
+pytest>=8
+ruff>=0.6
+# Screenshots only: pip install playwright && python -m playwright install chromium

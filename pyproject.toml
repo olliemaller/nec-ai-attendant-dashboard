@@ -1,0 +1,33 @@
+[project]
+name = "nec-ai-attendant-dashboard"
+dynamic = ["version"]
+description = "Self-hosted LAN web dashboard for the NEC AI phone attendant"
+readme = "README.md"
+license = "MIT"
+authors = [{ name = "olliemaller" }]
+requires-python = ">=3.12"
+
+[tool.setuptools.dynamic]
+version = { attr = "dashboard.__version__" }
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "RUF"]
+ignore = [
+  "S101",   # asserts are fine in tests
+  "S104",   # binding to all interfaces is an explicit, documented choice
+  "RUF001", # ambiguous unicode (the ellipsis and dashes are intentional UI text)
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S", "B017"]
+"scripts/*" = ["S"]
+"dashboard/mock_engine/*" = ["S311", "S107"]  # fictional demo data, not secrets
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+filterwarnings = ["ignore:Using `httpx` with `starlette.testclient`"]

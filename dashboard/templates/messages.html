@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon %}
+{% block title %}Messages{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Messages</h1>
+    <p class="muted">Messages the attendant took for the household.</p>
+  </div>
+</div>
+<nav class="segmented" aria-label="Message filter">
+  {% for value, label in [("new", "New"), ("done", "Done"), ("all", "All")] %}
+  <a href="/messages?status={{ value }}"{% if status == value %} aria-current="page"{% endif %}>
+    {{ label }}{% if counts.get(value) is not none %} <span class="count">{{ counts[value] }}</span>{% endif %}
+  </a>
+  {% endfor %}
+</nav>
+
+{% if messages %}
+<ul class="messages">
+  {% for m in messages %}
+  <li class="card message{% if m.status == 'new' %} message--new{% endif %}">
+    <div class="message__head">
+      <div>
+        <h2 class="message__title">For {{ m.for_person or "anyone" }}</h2>
+        <p class="muted">From {{ m.caller_name or "Unknown caller" }} · {{ m.created_at | datetime }}</p>
+      </div>
+      {% if m.status == "new" %}<span class="badge badge--info">New</span>{% else %}<span class="badge badge--neutral">Done</span>{% endif %}
+    </div>
+    <blockquote class="quote">{{ m.message }}</blockquote>
+    <div class="message__actions">
+      {% if m.callback_number %}
+      <a class="button button--small" href="tel:{{ m.callback_number }}">{{ icon("phone") }} Call back {{ m.callback_number | phone }}</a>
+      {% endif %}
+      {% if m.call_id %}<a class="button button--small button--ghost" href="/calls/{{ m.call_id }}">View call</a>{% endif %}
+      <form method="post" action="/messages/{{ m.id }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="back" value="/messages?status={{ status }}">
+        {% if m.status == "new" %}
+        <button class="button button--small button--primary" name="status" value="done" type="submit">{{ icon("check") }} Mark done</button>
+        {% else %}
+        <button class="button button--small button--ghost" name="status" value="new" type="submit">Mark as new</button>
+        {% endif %}
+      </form>
+    </div>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<section class="card empty">
+  {{ icon("inbox", "icon icon--lg") }}
+  <p>{% if status == "new" %}No new messages. All caught up.{% else %}No messages here.{% endif %}</p>
+</section>
+{% endif %}
+{% endblock %}

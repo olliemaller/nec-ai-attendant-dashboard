@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% block title %}Settings{% endblock %}
+{% macro err(key) -%}
+{% if errors.get(key) %}<p class="field__error" id="{{ key }}-error">{{ errors[key] }}</p>{% endif %}
+{%- endmacro %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Settings</h1>
+    <p class="muted">Changes apply to the engine straight away.</p>
+  </div>
+</div>
+{% if errors %}<div class="alert alert--error" role="alert">Please fix the highlighted fields.</div>{% endif %}
+<form method="post" action="/settings" class="settings">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+  <fieldset class="card">
+    <legend>Answering</legend>
+    <div class="switch-row">
+      <div>
+        <label for="answering_outside" class="switch-row__label">Answer the outside line</label>
+        <p class="muted" id="answering-help">When off, outside calls ring the house phones as normal. Internal calls still reach the attendant.</p>
+      </div>
+      <input class="switch" type="checkbox" role="switch" id="answering_outside" name="answering_outside" aria-describedby="answering-help"{% if s.answering_outside %} checked{% endif %}>
+    </div>
+    <div class="field">
+      <label for="max_call_seconds">Maximum call length (seconds)</label>
+      <input id="max_call_seconds" name="max_call_seconds" type="number" min="30" max="3600" step="1" inputmode="numeric"
+             value="{{ s.max_call_seconds }}" aria-describedby="max-help{% if errors.max_call_seconds %} max_call_seconds-error{% endif %}"{% if errors.max_call_seconds %} aria-invalid="true"{% endif %}>
+      <p class="field__help" id="max-help">The attendant wraps up politely and hangs up after this. 30 to 3600.</p>
+      {{ err("max_call_seconds") }}
+    </div>
+  </fieldset>
+
+  <fieldset class="card">
+    <legend>Voice</legend>
+    <div class="field">
+      <label for="voice">Text-to-speech voice</label>
+      <input id="voice" name="voice" type="text" list="voice-options" value="{{ s.voice }}" spellcheck="false" autocomplete="off"
+             aria-describedby="voice-help{% if errors.voice %} voice-error{% endif %}"{% if errors.voice %} aria-invalid="true"{% endif %}>
+      <datalist id="voice-options">{% for v in voices %}<option value="{{ v }}">{% endfor %}</datalist>
+      <p class="field__help" id="voice-help">The voice name the engine's TTS model expects.</p>
+      {{ err("voice") }}
+    </div>
+  </fieldset>
+
+  <fieldset class="card">
+    <legend>Barge-in</legend>
+    <p class="muted">Barge-in lets a caller interrupt the attendant. Raise the level if line noise or echo cuts the attendant off.</p>
+    <div class="field-row">
+      <div class="field">
+        <label for="barge_rms">Speech level (RMS)</label>
+        <input id="barge_rms" name="barge_rms" type="number" min="0" max="32767" step="1" inputmode="numeric"
+               value="{{ s.barge_rms }}" aria-describedby="rms-help{% if errors.barge_rms %} barge_rms-error{% endif %}"{% if errors.barge_rms %} aria-invalid="true"{% endif %}>
+        <p class="field__help" id="rms-help">Caller audio louder than this counts as speech. 0 to 32767.</p>
+        {{ err("barge_rms") }}
+      </div>
+      <div class="field">
+        <label for="barge_echo_factor">Echo factor</label>
+        <input id="barge_echo_factor" name="barge_echo_factor" type="number" min="0" max="10" step="0.1" inputmode="decimal"
+               value="{{ s.barge_echo_factor }}" aria-describedby="echo-help{% if errors.barge_echo_factor %} barge_echo_factor-error{% endif %}"{% if errors.barge_echo_factor %} aria-invalid="true"{% endif %}>
+        <p class="field__help" id="echo-help">While the attendant speaks, the level must exceed this many times its own echo. 0 to 10.</p>
+        {{ err("barge_echo_factor") }}
+      </div>
+    </div>
+  </fieldset>
+
+  <fieldset class="card">
+    <legend>Recording</legend>
+    <div class="switch-row">
+      <div>
+        <label for="record_calls" class="switch-row__label">Record calls</label>
+        <p class="muted" id="record-help">Adds a short "calls may be recorded" notice to the greeting. Check the call-recording laws in your state before turning this on.</p>
+      </div>
+      <input class="switch" type="checkbox" role="switch" id="record_calls" name="record_calls" aria-describedby="record-help"{% if s.record_calls %} checked{% endif %}>
+    </div>
+  </fieldset>
+
+  <div class="settings__actions">
+    <button class="button button--primary" type="submit">Save settings</button>
+    <a class="button button--ghost" href="/settings">Discard changes</a>
+  </div>
+</form>
+{% endblock %}

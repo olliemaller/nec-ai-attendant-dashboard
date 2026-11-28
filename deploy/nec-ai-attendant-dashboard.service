@@ -1,0 +1,36 @@
+# systemd unit for nec-ai-attendant-dashboard (layout for a Debian Proxmox LXC).
+# Install:
+#   sudo cp deploy/nec-ai-attendant-dashboard.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now nec-ai-attendant-dashboard
+[Unit]
+Description=NEC AI attendant LAN dashboard
+Documentation=https://github.com/olliemaller/nec-ai-attendant-dashboard
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=attendant-dashboard
+Group=attendant-dashboard
+WorkingDirectory=/opt/nec-ai-attendant-dashboard
+ExecStart=/opt/nec-ai-attendant-dashboard/.venv/bin/python -m dashboard --config /etc/nec-ai-attendant-dashboard/dashboard.toml
+# Optional: keep secrets out of the TOML file (DASHBOARD_ENGINE_TOKEN=..., DASHBOARD_SECRET_KEY=...).
+EnvironmentFile=-/etc/nec-ai-attendant-dashboard/dashboard.env
+Restart=on-failure
+RestartSec=5
+
+# Hardening. These work in an unprivileged Proxmox LXC; if the service fails to start with
+# a namespace error on an older host, comment out the Protect*/Private* lines.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

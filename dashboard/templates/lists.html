@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon %}
+{% block title %}Allow and block lists{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Allow and block lists</h1>
+    <p class="muted">The engine checks callers against these lists before the attendant answers.</p>
+  </div>
+</div>
+<div class="grid grid--two">
+  {% for kind, title, blurb in [
+    ("allow", "Allow list", "Known callers. The attendant treats these numbers as trusted."),
+    ("block", "Block list", "Unwanted callers. The engine refuses these numbers."),
+  ] %}
+  <section class="card" id="{{ kind }}" aria-labelledby="{{ kind }}-title">
+    <div class="card__head">
+      <div>
+        <h2 id="{{ kind }}-title">{{ icon("shield" if kind == "allow" else "block") }} {{ title }}</h2>
+        <p class="muted">{{ blurb }}</p>
+      </div>
+      <span class="count count--lg">{{ lists[kind] | length }}</span>
+    </div>
+    {% if errors.get(kind) %}<div class="alert alert--error" role="alert">{{ errors[kind] }}</div>{% endif %}
+    <form method="post" action="/lists/{{ kind }}" class="inline-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="action" value="add">
+      <label for="{{ kind }}-number" class="visually-hidden">Number to add to the {{ title | lower }}</label>
+      <input id="{{ kind }}-number" name="number" type="tel" inputmode="tel" placeholder="0491 570 000" required autocomplete="off">
+      <button class="button button--primary" type="submit">{{ icon("plus") }} Add</button>
+    </form>
+    {% if lists[kind] %}
+    <ul class="list list--numbers">
+      {% for n in lists[kind] %}
+      <li class="list__row">
+        <span class="mono">{{ n | phone }}</span>
+        <form method="post" action="/lists/{{ kind }}" data-confirm="Remove {{ n | phone }} from the {{ title | lower }}?">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="action" value="remove">
+          <input type="hidden" name="number" value="{{ n }}">
+          <button class="button button--small button--ghost" type="submit" aria-label="Remove {{ n | phone }}">{{ icon("x") }} Remove</button>
+        </form>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="muted list__empty">No numbers yet.</p>
+    {% endif %}
+    <details class="disclosure">
+      <summary>Edit as text</summary>
+      <form method="post" action="/lists/{{ kind }}" class="stack">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="action" value="replace">
+        <label for="{{ kind }}-bulk">One number per line</label>
+        <textarea id="{{ kind }}-bulk" name="numbers" rows="6" class="mono">{{ lists[kind] | join("\n") }}</textarea>
+        <button class="button" type="submit">Replace list</button>
+      </form>
+    </details>
+  </section>
+  {% endfor %}
+</div>
+{% endblock %}

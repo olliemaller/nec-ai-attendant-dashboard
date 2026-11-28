@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% from "_macros.html" import turn_item, outcome_badge, mode_badge, caller_label, icon %}
+{% block title %}Call #{{ call.id }}{% endblock %}
+{% block content %}
+<nav class="crumbs" aria-label="Breadcrumb"><a href="/calls">Calls</a> <span aria-hidden="true">/</span> <span aria-current="page">#{{ call.id }}</span></nav>
+<div class="page-head">
+  <div>
+    <h1>{{ caller_label(call) }}</h1>
+    <p class="muted">
+      {% if call.caller_name %}{{ call.caller | phone }} · {% endif %}{{ call.started_at | datetime("%A %-d %B %Y, %H:%M") }}
+    </p>
+  </div>
+  <div class="badges">{{ mode_badge(call.mode) }} {{ outcome_badge(call.outcome) }}</div>
+</div>
+
+<section class="tiles" aria-label="Call summary">
+  <div class="tile"><div class="tile__label">Duration</div><div class="tile__value">{{ call.duration_s | duration }}</div></div>
+  <div class="tile"><div class="tile__label">Spoken turns</div><div class="tile__value">{{ summary.turns }}</div></div>
+  <div class="tile"><div class="tile__label">Tool calls</div><div class="tile__value">{{ summary.tools }}</div></div>
+  <div class="tile"><div class="tile__label">Avg first words</div><div class="tile__value">{{ (summary.avg_first_words or call.first_words_ms_avg) | ms }}</div></div>
+  {% if call.target %}<div class="tile"><div class="tile__label">{{ "Transferred to" if call.outcome == "transfer" else "For" }}</div><div class="tile__value tile__value--sm">{{ call.target }}</div></div>{% endif %}
+</section>
+
+<div class="grid grid--detail">
+  <section class="card" aria-labelledby="transcript-title">
+    <div class="card__head"><h2 id="transcript-title">Transcript</h2></div>
+    {% if turns %}
+    <ol class="transcript">
+      {% for t in turns %}{{ turn_item(t) }}{% endfor %}
+    </ol>
+    {% else %}
+    <div class="empty empty--inline"><p>No transcript was saved for this call.</p></div>
+    {% endif %}
+  </section>
+
+  <aside class="stack">
+    <section class="card" aria-labelledby="recording-title">
+      <div class="card__head"><h2 id="recording-title">Recording</h2></div>
+      {% if call.recording %}
+      <audio class="player" controls preload="metadata" src="/calls/{{ call.id }}/recording">
+        <a href="/calls/{{ call.id }}/recording?download=1">Download the recording</a>
+      </audio>
+      <p><a class="button button--small" href="/calls/{{ call.id }}/recording?download=1" download>{{ icon("download") }} Download WAV</a></p>
+      {% else %}
+      <p class="muted">This call was not recorded.</p>
+      {% endif %}
+    </section>
+    {% if messages %}
+    <section class="card" aria-labelledby="msg-title">
+      <div class="card__head"><h2 id="msg-title">Message taken</h2></div>
+      {% for m in messages %}
+      <blockquote class="quote">{{ m.message }}</blockquote>
+      <p class="muted">For {{ m.for_person }}{% if m.callback_number %} · call back <a href="tel:{{ m.callback_number }}">{{ m.callback_number | phone }}</a>{% endif %}</p>
+      <form method="post" action="/messages/{{ m.id }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="back" value="/calls/{{ call.id }}">
+        {% if m.status == "new" %}
+        <button class="button button--small button--primary" name="status" value="done" type="submit">{{ icon("check") }} Mark done</button>
+        {% else %}
+        <button class="button button--small" name="status" value="new" type="submit">Mark as new</button>
+        {% endif %}
+      </form>
+      {% endfor %}
+    </section>
+    {% endif %}
+    <section class="card" aria-labelledby="facts-title">
+      <div class="card__head"><h2 id="facts-title">Details</h2></div>
+      <dl class="kv">
+        <dt>Call ID</dt><dd>{{ call.id }}</dd>
+        <dt>Started</dt><dd>{{ call.started_at | datetime("%-d %b %Y, %H:%M:%S") }}</dd>
+        <dt>Ended</dt><dd>{{ call.ended_at | datetime("%-d %b %Y, %H:%M:%S") }}</dd>
+        <dt>Mode</dt><dd>{{ call.mode | mode_label }}</dd>
+        <dt>Outcome</dt><dd>{{ call.outcome | outcome_label }}</dd>
+      </dl>
+    </section>
+  </aside>
+</div>
+{% endblock %}
