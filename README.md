@@ -1,9 +1,21 @@
-# nec-ai-attendant-dashboard
+<p align="center">
+  <img src="https://raw.githubusercontent.com/olliemaller/nec-ai-attendant-dashboard/main/images/banner.png" alt="AI Attendant Dashboard" width="100%">
+</p>
 
-A self-hosted web dashboard for [nec-ai-attendant](https://github.com/olliemaller/nec-ai-attendant),
-the AI phone attendant for NEC phone systems. Watch calls live, read transcripts with per-turn
-timings, play recordings, clear the message inbox, manage allow and block lists and change the
-attendant's settings from any phone or laptop on your home network.
+<p align="center">
+  <a href="https://github.com/olliemaller/nec-ai-attendant-dashboard/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/olliemaller/nec-ai-attendant-dashboard/ci.yml?branch=main&style=for-the-badge&label=checks&labelColor=000000" alt="Checks"></a>
+  <img src="https://img.shields.io/badge/Python-3.12%2B-FFFFFF?style=for-the-badge&logo=python&logoColor=white&labelColor=000000" alt="Python 3.12+">
+  <a href="https://github.com/olliemaller/nec-ai-attendant-dashboard/blob/main/LICENSE"><img src="https://img.shields.io/github/license/olliemaller/nec-ai-attendant-dashboard?style=for-the-badge&label=licence&color=FFFFFF&labelColor=000000" alt="Licence"></a>
+  <a href="https://maller.com.au/projects/ai-phone-attendant/"><img src="https://img.shields.io/badge/Read-the%20write--up-FFFFFF?style=for-the-badge&labelColor=000000" alt="Read the write-up"></a>
+  <a href="https://maller.com.au/"><img src="https://img.shields.io/badge/Site-maller.com.au-FFFFFF?style=for-the-badge&labelColor=000000" alt="maller.com.au"></a>
+</p>
+
+<p align="center">
+  <b>A self-hosted web dashboard for <a href="https://github.com/olliemaller/nec-ai-attendant">nec-ai-attendant</a>, the AI phone attendant for NEC phone systems.</b><br>
+  Watch calls live, read transcripts with per-turn timings, play recordings, clear the message inbox, manage allow and block lists and change the attendant's settings from any phone or laptop on your home network.
+</p>
+
+---
 
 The dashboard only talks to the engine's HTTP API. It never touches the engine's database, and
 the engine's API token stays on the server.
