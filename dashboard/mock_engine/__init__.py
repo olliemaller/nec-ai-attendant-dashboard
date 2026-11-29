@@ -390,7 +390,7 @@ def create_mock_app(
             "model_ok": True,
             "model_error": "",
             "threshold": 0.5,
-            "dial": "900",
+            "dial": "#0 004 900 #",
             "people": people,
             "enrolment": public,
             "checks": state.voice_checks[:20],
@@ -411,7 +411,8 @@ def create_mock_app(
         state.enrolment = {
             "person": person,
             "extension": state.voice_people[person],
-            "dial": "900",
+            "dial": "#0 004 900 #",
+            "code": f"{state.rng.randrange(10000):04d}",
             "state": "waiting",
             "done": 0,
             "total": 6,

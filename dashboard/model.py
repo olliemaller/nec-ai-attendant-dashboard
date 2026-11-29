@@ -326,7 +326,8 @@ def voice(raw: Any) -> dict[str, Any]:
         enrolment = {
             "person": text(e.get("person"), 60),
             "extension": text(e.get("extension"), 10),
-            "dial": text(e.get("dial"), 10) or "900",
+            "dial": text(e.get("dial"), 20) or "900",
+            "code": text(e.get("code"), 6) if re.fullmatch(r"\d{4,6}", str(e.get("code") or "")) else "",
             "state": state,
             "done": min(max(integer(e.get("done")), 0), total),
             "total": total,
@@ -352,7 +353,7 @@ def voice(raw: Any) -> dict[str, Any]:
         "model_ok": bool(raw.get("model_ok")),
         "model_error": text(raw.get("model_error"), 300),
         "threshold": number(raw.get("threshold")),
-        "dial": text(raw.get("dial"), 10) or "900",
+        "dial": text(raw.get("dial"), 20) or "900",
         "people": people,
         "enrolment": enrolment,
         "checks": checks,

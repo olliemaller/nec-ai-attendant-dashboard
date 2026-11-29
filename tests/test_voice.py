@@ -30,7 +30,13 @@ def test_set_up_flow(authed, mock_engine):
     resp = post(authed, "/voice/enrol", person="Sam")
     assert resp.status_code == 303 and resp.headers["location"] == "/voice?ok=enrol-armed"
     page = authed.get("/voice").text
-    assert "Setting up" in page and "extension 102" in page and ">900<" in page and "data-voice-poll" in page
+    assert (
+        "Setting up" in page
+        and "extension 102" in page
+        and "#0 004 900 #" in page
+        and "data-voice-poll" in page
+    )
+    assert "enrol__code" in page
     assert authed.get("/voice/state").json()["enrolment"]["state"] == "waiting"
     # Pretend the call came in a while ago and has read every sentence.
     mock_engine.state.mock.enrolment["armed"] = time.monotonic() - 30
