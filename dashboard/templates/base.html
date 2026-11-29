@@ -1,4 +1,5 @@
 <!doctype html>
+{% from "_macros.html" import brand_mark %}
 <html lang="en-AU"{% if theme in ("light", "dark") %} data-theme="{{ theme }}"{% endif %}>
 <head>
   <meta charset="utf-8">
@@ -9,6 +10,8 @@
   <meta name="robots" content="noindex, nofollow">
   <title>{% block title %}Dashboard{% endblock %} · AI attendant</title>
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/static/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
   <link rel="preload" href="/static/fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/static/oliver-tokens.css?v={{ version }}">
   <link rel="stylesheet" href="/static/app.css?v={{ version }}">
@@ -21,7 +24,7 @@
   <header class="topbar">
     <div class="topbar__inner">
       <a class="brand" href="/live" aria-label="AI attendant dashboard home">
-        <img class="brand__mark" src="/static/favicon.svg" alt="" width="28" height="28">
+        {{ brand_mark("brand__mark", 28) }}
         <span>AI attendant</span>
       </a>
       <span class="pill pill--unknown" id="engine-pill" role="status" aria-live="polite">

@@ -72,11 +72,11 @@ abbr[title] { text-decoration: underline dotted; text-underline-offset: 3px; cur
   white-space: nowrap; display: inline-flex; align-items: center; gap: 0.6rem;
   font-weight: var(--o-weight-semibold); letter-spacing: -0.01em; color: var(--o-text); text-decoration: none;
 }
-.brand__mark { width: 1.75rem; height: 1.75rem; border-radius: 7px; display: block; }
-:root[data-theme="dark"] .brand__mark, :root[data-theme="dark"] .auth__brand { outline: 1px solid var(--o-line-strong); }
-@media (prefers-color-scheme: dark) {
-  :root:where(:not([data-theme="light"])) .brand__mark, :root:where(:not([data-theme="light"])) .auth__brand { outline: 1px solid var(--o-line-strong); }
-}
+.brand__mark { width: 1.75rem; height: 1.75rem; display: block; flex: none; }
+/* The app icon follows the theme: black tile in light, white tile in dark. */
+.mark__tile { fill: var(--o-primary); }
+.mark__fill { fill: var(--o-on-primary); }
+.mark__line { fill: none; stroke: var(--o-on-primary); }
 .topbar__inner > .pill { order: 2; margin-left: auto; }
 .topbar__actions { order: 3; display: flex; align-items: center; gap: var(--o-space-1); }
 .topbar__actions form { margin: 0; }
@@ -581,7 +581,7 @@ fieldset > .muted { margin: 0 0 var(--o-space-4); }
 .auth__card h1 + .muted { margin-top: var(--o-space-2); }
 .auth__card .stack { margin-top: var(--o-space-8); gap: var(--o-space-4); }
 .auth__card .button--block { min-height: 2.875rem; margin-top: var(--o-space-2); font-size: var(--o-text-md); }
-.auth__brand { width: 3.5rem; height: 3.5rem; border-radius: 14px; display: block; }
+.auth__brand { width: 3.5rem; height: 3.5rem; display: block; }
 .auth__foot { font-size: var(--o-text-xs); margin-top: var(--o-space-6); text-align: center; font-family: var(--o-mono); letter-spacing: 0.02em; }
 .auth .notice { width: min(100%, 400px); margin: 0; }
 @media (max-width: 480px) { .auth__card { padding: var(--o-space-8) var(--o-space-6); } }

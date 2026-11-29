@@ -52,6 +52,7 @@ def main() -> int:
             page = ctx.new_page()
             page.goto(args.url + "/login")
             if scheme == "light":
+                page.wait_for_timeout(900)  # let the card's entrance animation finish
                 page.screenshot(path=str(OUT / "login.png"))
             page.fill("#username", args.username)
             page.fill("#password", args.password)

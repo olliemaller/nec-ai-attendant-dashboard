@@ -151,6 +151,8 @@ def test_static_assets(client):
         "/static/live.js",
         "/static/icons.svg",
         "/static/favicon.svg",
+        "/static/favicon-32.png",
+        "/static/apple-touch-icon.png",
         "/static/oliver-tokens.css",
         "/static/fonts/inter.woff2",
     ):

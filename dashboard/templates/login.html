@@ -1,9 +1,10 @@
 {% extends "base.html" %}
+{% from "_macros.html" import brand_mark %}
 {% block title %}Sign in{% endblock %}
 {% block main_class %}auth{% endblock %}
 {% block content %}
 <section class="auth__card card" aria-labelledby="login-title">
-  <img class="auth__brand" src="/static/favicon.svg" alt="" width="56" height="56">
+  {{ brand_mark("auth__brand", 56) }}
   <h1 id="login-title">AI attendant</h1>
   <p class="muted">Sign in to the household dashboard.</p>
   {% if error %}
