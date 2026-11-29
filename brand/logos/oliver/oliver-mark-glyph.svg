@@ -1,2 +1,2 @@
 <!-- Oliver Maller mark, glyph only, ink. Oliver brand mark family: 256 grid, stroke 28, tile radius 56. -->
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><circle cx="110" cy="128" r="54" fill="none" stroke="#0a0a0a" stroke-width="28"/><circle cx="196" cy="178" r="18" fill="#0a0a0a"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><g transform="translate(-2 0)"><circle cx="77" cy="128" r="35" fill="none" stroke="#0a0a0a" stroke-width="28"/><path d="M112 163V93L143 142L174 93V163" fill="none" stroke="#0a0a0a" stroke-width="28" stroke-linecap="round" stroke-linejoin="round"/><circle cx="214" cy="160" r="17" fill="#0a0a0a"/></g></svg>

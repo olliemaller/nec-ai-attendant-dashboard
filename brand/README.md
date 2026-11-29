@@ -98,7 +98,7 @@ lock-up and wordmark is outlined Inter, so no file needs a font.
 
 | Folder | What |
 | --- | --- |
-| `logos/oliver/` | The Oliver mark ("O." in a tile), the "Oliver Maller" lock-up and wordmark, the glyph without a tile, and the favicon and app icon set for maller.com.au |
+| `logos/oliver/` | The Oliver mark (the "OM." monogram in a tile), the "Oliver Maller" lock-up and wordmark, the glyph without a tile, and the favicon and app icon set for maller.com.au |
 | `logos/attendant/` | The AI attendant app icon, its small cut, and the favicon and app icon set used by this dashboard |
 | `logos/projects/` | The project glyphs used on the README banners and maller.com.au: `nec-pbx`, `protege`, `escea`, `blind`, `chip`, `document`, `code` |
 
@@ -113,9 +113,10 @@ own light or dark setting.
 - **One grid, one stroke.** A 256 unit square; main strokes 28 units, details 22, round
   caps and joins. The tile's corners are radius 56, which is `--o-radius-md` (14 px) at
   64 px. Inner corners (handset pads, chip, page) are 12 to 24 units.
-- **The ring and the point.** The Oliver mark is a geometric O (radius 54, stroke 28) and
-  a full stop (radius 18). The point turns up across the family: the shield's centre, the
-  fireplace's ember, the blind's pull, the chip's core.
+- **The ring and the point.** The Oliver mark is an OM monogram: a geometric O (radius 35,
+  stroke 28), an M whose first stem is the ring's right side, so both letters share the
+  full 98-unit height, and a full stop (radius 17) on the baseline. The point turns up across
+  the family: the shield's centre, the fireplace's ember, the blind's pull, the chip's core.
 - **The attendant.** A handset drawn as a quarter of a ring in the same stroke, pads on its
   inner side, and three voice bars where the caller hears it.
 - **Centred by ink.** Each glyph's ink box is centred on the tile.
@@ -125,7 +126,7 @@ own light or dark setting.
 | File | Use |
 | --- | --- |
 | `oliver/oliver-mark.svg`, `-dark.svg` | The mark on a tile |
-| `oliver/oliver-mark-glyph.svg`, `-glyph-white.svg` | The O. alone, for a signature line or a watermark |
+| `oliver/oliver-mark-glyph.svg`, `-glyph-white.svg` | The OM. alone, for a signature line (the banners' "maller.com.au" footer) or a watermark |
 | `oliver/oliver-lockup.svg`, `-dark.svg` (and `.png` at 2x) | Mark and name, for site headers, README footers, slides |
 | `oliver/oliver-wordmark.svg`, `-dark.svg` | The name alone |
 | `attendant/attendant-icon.svg`, `-dark.svg` | The app icon, 25 px and up |
@@ -142,7 +143,7 @@ own light or dark setting.
 - **Clear space:** keep a quarter of the tile's height clear on every side (32 px around a
   128 px tile). In the lock-up the gap between tile and name is 36/128 of the tile height,
   and the name's cap height is 0.44 of it.
-- **Smallest:** the Oliver mark 16 px; the attendant icon 25 px, and the small cut below
+- **Smallest:** the Oliver mark 16 px (it reads as "O, M, point" there; crisp from 24 px); the attendant icon 25 px, and the small cut below
   that down to 16 px; the lock-up 24 px tall. Below 24 px use the mark alone.
 - **On colour:** black tile on white or light grey (`--o-surface-2` at most); white tile on
   black or near-black. On a mid-grey, use whichever tile has the stronger contrast.
