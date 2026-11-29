@@ -87,14 +87,13 @@ def build_turns(rng: random.Random, mode: str, outcome: str, caller_name: str | 
     message = None
     if outcome == "transfer":
         hear(f"Hi, is {person} around?")
+        say(f"Sure, putting you through to {person} now.")
         add(
             "tool",
-            tool="lookup_person",
-            args={"name": person},
-            result={"extension": HOUSEHOLD[person], "available": True},
+            tool="transfer_call",
+            args={"extension": HOUSEHOLD[person], "caller_name": caller_name or ""},
+            result={"ok": True},
         )
-        say(f"Sure, putting you through to {person} now.")
-        add("tool", tool="transfer", args={"extension": HOUSEHOLD[person]}, result={"ok": True})
         target = HOUSEHOLD[person]
     elif outcome == "message":
         hear(f"Can I leave a message for {person}?")
@@ -103,7 +102,7 @@ def build_turns(rng: random.Random, mode: str, outcome: str, caller_name: str | 
         hear(message)
         say("And the best number to call you back on?")
         hear("This one is fine, thanks.")
-        add("tool", tool="take_message", args={"for": person, "message": message}, result={"ok": True})
+        add("tool", tool="take_message", args={"for_person": person, "message": message}, result={"ok": True})
         say(f"Thanks. I'll make sure {person} gets that. Goodbye.")
         target = person
     elif outcome == "caller_hung_up":
@@ -116,9 +115,17 @@ def build_turns(rng: random.Random, mode: str, outcome: str, caller_name: str | 
     else:  # fallback
         hear("Mumble mumble, the thing about the…")
         say("Sorry, I didn't quite catch that. I'll ring the house phones for you.")
-        add("tool", tool="fallback_ring_group", args={"group": "all"}, result={"ok": True})
-        target = "all"
+        add("tool", tool="end_call", args={"reason": "could not understand"}, result={"ok": True})
+        target = None
     return turns, target, message
+
+
+def target_fields(outcome: str | None, target: str | None) -> dict:
+    """target is a name where known (as the real engine sends it); extension is the phone that rang."""
+    if outcome == "transfer" and target:
+        name = next((n for n, ext in HOUSEHOLD.items() if ext == target), "")
+        return {"target": name or target, "target_name": name, "extension": target}
+    return {"target": target or "", "target_name": target or "", "extension": ""}
 
 
 def generate(seed: int = 7, days: int = 90, now: datetime | None = None):
@@ -153,14 +160,18 @@ def generate(seed: int = 7, days: int = 90, now: datetime | None = None):
             fw = [x["first_words_ms"] for x in turns if x["role"] == "attendant" and x["llm_ms"]]
             call_id += 1
             call = {
-                "id": call_id,
+                # Asterisk UNIQUEIDs, like the real engine's call ids.
+                "id": f"{int(started.timestamp())}.{call_id}",
                 "started_at": _iso(started),
                 "ended_at": _iso(ended),
                 "caller": caller,
                 "caller_name": caller_name,
                 "mode": mode,
                 "outcome": outcome,
-                "target": target,
+                **target_fields(outcome, target),
+                "status": "done",
+                "allowlisted": caller in ("0491570156", "0491570157"),
+                "flags": [],
                 "duration_s": round(duration, 1),
                 "first_words_ms_avg": round(sum(fw) / len(fw)) if fw else None,
                 "recording": mode == "outside",
@@ -173,7 +184,7 @@ def generate(seed: int = 7, days: int = 90, now: datetime | None = None):
                 messages.append(
                     {
                         "id": message_id,
-                        "call_id": call_id,
+                        "call_id": call["id"],
                         "created_at": _iso(ended),
                         "for_person": person,
                         "caller_name": caller_name or "Unknown caller",

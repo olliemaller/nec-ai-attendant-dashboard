@@ -4,6 +4,47 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.2.0] - 2026-11-29
+
+### Fixed
+
+- Live: the recent calls, the Last call tile and the active-call count now refresh when a call
+  ends, on a timer, after a dropped live connection and when a phone wakes up; previously they
+  only changed on a full reload ("No calls yet" and "—" after a call).
+- Settings: voice names now follow the engine's rule (Kokoro names such as `af_heart`). The old
+  suggestions were Piper names the engine refuses, and any refusal showed as "Engine
+  unavailable"; the engine's message now appears on the form.
+- Signing out now revokes the session on the server, so a copied cookie stops working, and
+  closes the live feed.
+- Calls search only looked through the newest 200 calls; it now pages through the history
+  (2,000 calls per page of results) and can carry on further.
+- A call the engine never closed (for example after a restart mid-call) showed as "In
+  progress" forever and took over the Live page; it now shows as "Unfinished".
+- Long names, numbers or messages without spaces no longer stretch the page sideways.
+- The `back` field on message forms accepted `/\host`-style paths; redirects now accept
+  same-site paths only.
+- Odd or broken data from the engine (wrong types, missing fields, NaN) no longer causes a
+  server error; a slow engine fails after `engine.timeout_s` instead of 30 seconds.
+- Bidi-override characters in caller speech or names can no longer reorder what's shown.
+- The phone tab bar replaced the sideways-scrolling nav; tile links no longer overlap labels.
+- Double taps on a form send it once. `HEAD` works on `/healthz` and `/login`.
+- Recordings stream through with the engine's own range handling instead of being downloaded
+  whole for every range Safari asks for.
+
+### Added
+
+- After-hours settings (on/off, from, until).
+- Contacts: names for numbers, shown on calls, messages, lists and stats; add from a call.
+- Call page: plain-text transcript export, call back, block or allow the caller.
+- Messages: new-message badge on the tab and in the title, mark all done.
+- Live: one-tap switch for answering the outside line.
+- Calls: date filter, Unfinished filter, flagged-call badge.
+- Stats: how calls ended, most frequent callers, calls by time of day, average call length.
+- Health: model timings, recordings disk space (if the engine reports it), API response time,
+  and a **Check for updates** button: the only thing that ever looks outside the LAN, and only
+  when pressed.
+- Optional newer-engine settings `background_ratio` and `ask_name_prompt` when present.
+
 ## [0.1.0] - 2026-11-28
 
 ### Added

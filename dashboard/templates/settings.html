@@ -10,7 +10,8 @@
     <p class="muted">Changes apply to the engine straight away.</p>
   </div>
 </div>
-{% if errors %}<div class="alert alert--error" role="alert">Please fix the highlighted fields.</div>{% endif %}
+{% if errors._engine %}<div class="alert alert--error" role="alert">{{ errors._engine }}</div>
+{% elif errors %}<div class="alert alert--error" role="alert">Please fix the highlighted fields.</div>{% endif %}
 <form method="post" action="/settings" class="settings">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
 
@@ -32,14 +33,42 @@
     </div>
   </fieldset>
 
+  {% if "after_hours_enabled" in s %}
+  <fieldset class="card">
+    <legend>After hours</legend>
+    <div class="switch-row">
+      <div>
+        <label for="after_hours_enabled" class="switch-row__label">Messages only after hours</label>
+        <p class="muted" id="after-help">Between these times the attendant takes a message from outside callers instead of putting them through. Callers on the allow list still get through.</p>
+      </div>
+      <input class="switch" type="checkbox" role="switch" id="after_hours_enabled" name="after_hours_enabled" aria-describedby="after-help"{% if s.after_hours_enabled %} checked{% endif %}>
+    </div>
+    <div class="field-row field-row--times">
+      <div class="field">
+        <label for="after_hours_start">From</label>
+        <input id="after_hours_start" name="after_hours_start" type="time" step="60" value="{{ s.after_hours_start or '' }}" required
+               aria-describedby="times-help{% if errors.after_hours_start %} after_hours_start-error{% endif %}"{% if errors.after_hours_start %} aria-invalid="true"{% endif %}>
+        {{ err("after_hours_start") }}
+      </div>
+      <div class="field">
+        <label for="after_hours_end">Until</label>
+        <input id="after_hours_end" name="after_hours_end" type="time" step="60" value="{{ s.after_hours_end or '' }}" required
+               aria-describedby="times-help{% if errors.after_hours_end %} after_hours_end-error{% endif %}"{% if errors.after_hours_end %} aria-invalid="true"{% endif %}>
+        {{ err("after_hours_end") }}
+      </div>
+    </div>
+    <p class="field__help" id="times-help">24-hour household time. A window such as 22:00 until 07:00 runs overnight.</p>
+  </fieldset>
+  {% endif %}
+
   <fieldset class="card">
     <legend>Voice</legend>
     <div class="field">
       <label for="voice">Text-to-speech voice</label>
-      <input id="voice" name="voice" type="text" list="voice-options" value="{{ s.voice }}" spellcheck="false" autocomplete="off"
+      <input id="voice" name="voice" type="text" list="voice-options" autocapitalize="none" maxlength="23" value="{{ s.voice }}" spellcheck="false" autocomplete="off"
              aria-describedby="voice-help{% if errors.voice %} voice-error{% endif %}"{% if errors.voice %} aria-invalid="true"{% endif %}>
       <datalist id="voice-options">{% for v in voices %}<option value="{{ v }}">{% endfor %}</datalist>
-      <p class="field__help" id="voice-help">The voice name the engine's TTS model expects.</p>
+      <p class="field__help" id="voice-help">A Kokoro voice name, such as bf_emma (British) or af_heart (American). The first letter is the accent, the second the voice's gender.</p>
       {{ err("voice") }}
     </div>
   </fieldset>
@@ -64,6 +93,37 @@
       </div>
     </div>
   </fieldset>
+
+  {% if "background_ratio" in s or "ask_name_prompt" in s %}
+  <fieldset class="card">
+    <legend>Caller handling</legend>
+    {% if "background_ratio" in s %}
+    <div class="field">
+      <label for="background_ratio">Background guard</label>
+      <input id="background_ratio" name="background_ratio" type="number" min="0" max="1" step="0.05" inputmode="decimal"
+             value="{{ s.background_ratio }}" aria-describedby="bg-help{% if errors.background_ratio %} background_ratio-error{% endif %}"{% if errors.background_ratio %} aria-invalid="true"{% endif %}>
+      <p class="field__help" id="bg-help">How much of what the attendant hears may be background sound (a TV, for example) before it ignores it. 0 to 1.</p>
+      {{ err("background_ratio") }}
+    </div>
+    {% endif %}
+    {% if s.ask_name_prompt is sameas true or s.ask_name_prompt is sameas false %}
+    <div class="switch-row">
+      <div>
+        <label for="ask_name_prompt" class="switch-row__label">Ask callers for their name</label>
+        <p class="muted" id="ask-help">The attendant asks who is calling before putting them through.</p>
+      </div>
+      <input class="switch" type="checkbox" role="switch" id="ask_name_prompt" name="ask_name_prompt" aria-describedby="ask-help"{% if s.ask_name_prompt %} checked{% endif %}>
+    </div>
+    {% elif s.ask_name_prompt is string %}
+    <div class="field">
+      <label for="ask_name_prompt">Question asking for the caller's name</label>
+      <textarea id="ask_name_prompt" name="ask_name_prompt" rows="2" maxlength="300" aria-describedby="ask-help{% if errors.ask_name_prompt %} ask_name_prompt-error{% endif %}">{{ s.ask_name_prompt }}</textarea>
+      <p class="field__help" id="ask-help">What the attendant says when it needs the caller's name.</p>
+      {{ err("ask_name_prompt") }}
+    </div>
+    {% endif %}
+  </fieldset>
+  {% endif %}
 
   <fieldset class="card">
     <legend>Recording</legend>

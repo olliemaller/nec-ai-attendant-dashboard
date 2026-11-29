@@ -5,7 +5,7 @@
 <div class="page-head">
   <div>
     <h1>Health</h1>
-    <p class="muted">Engine status and the models it is running.</p>
+    <p class="muted">Engine status, the models it runs and how fast they answer.</p>
   </div>
   <a class="button" href="/health">{{ icon("refresh") }} Refresh</a>
 </div>
@@ -23,10 +23,11 @@
     {% set up = status.uptime_s or 0 %}
     <dl class="kv">
       <dt>Version</dt><dd>{{ status.version }}</dd>
-      <dt>Uptime</dt><dd>{{ (up // 86400) | int }} d {{ ((up % 86400) // 3600) | int }} h {{ ((up % 3600) // 60) | int }} min</dd>
-      <dt>Answering outside line</dt><dd>{{ "On" if status.answering_outside else "Off" }}</dd>
+      <dt>Uptime</dt><dd>{% if status.uptime_s is none %}—{% else %}{{ (up // 86400) | int }} d {{ ((up % 86400) // 3600) | int }} h {{ ((up % 3600) // 60) | int }} min{% endif %}</dd>
+      <dt>Answering outside line</dt><dd>{{ "On" if status.answering_outside else "Off" }}{% if status.after_hours_now %} <span class="badge badge--info">After hours now</span>{% endif %}</dd>
       <dt>Active calls</dt><dd>{{ status.active_calls }}</dd>
       <dt>Last call</dt><dd>{{ status.last_call_at | datetime }}</dd>
+      <dt>API response</dt><dd>{{ api_ms | ms }}</dd>
     </dl>
     {% else %}
     <div class="alert alert--error" role="alert">{{ error }}</div>
@@ -35,7 +36,7 @@
   </section>
   <section class="card" aria-labelledby="models-title">
     <div class="card__head"><h2 id="models-title">Models</h2></div>
-    {% if status and status.models %}
+    {% if status %}
     <dl class="kv">
       <dt>Speech-to-text</dt><dd class="mono">{{ status.models.stt or "—" }}</dd>
       <dt>Language model</dt><dd class="mono">{{ status.models.llm or "—" }}</dd>
@@ -45,12 +46,89 @@
     <p class="muted">Model details appear once the engine is reachable.</p>
     {% endif %}
   </section>
+  <section class="card" aria-labelledby="timing-title">
+    <div class="card__head"><h2 id="timing-title">Timings</h2><span class="muted small">{{ "Latest from the engine" if status and status.timings else "Averages over 7 days" }}</span></div>
+    {% if status and status.timings %}
+    <dl class="kv">
+      {% for key, label in [("stt_ms", "Speech-to-text"), ("llm_ms", "Language model"), ("tts_ms", "Text-to-speech"), ("first_words_ms", "First words")] %}
+      {% if status.timings.get(key) is not none %}<dt>{{ label }}</dt><dd>{{ status.timings[key] | ms }}</dd>{% endif %}
+      {% endfor %}
+    </dl>
+    {% elif week %}
+    <dl class="kv">
+      <dt>Speech-to-text</dt><dd>{{ week.avg_stt_ms | ms }}</dd>
+      <dt>Language model</dt><dd>{{ week.avg_llm_ms | ms }}</dd>
+      {% if week.avg_tts_ms is not none %}<dt>Text-to-speech</dt><dd>{{ week.avg_tts_ms | ms }}</dd>{% endif %}
+      <dt>First words</dt><dd>{{ week.avg_first_words_ms | ms }}</dd>
+    </dl>
+    {% else %}
+    <p class="muted">No timings yet.</p>
+    {% endif %}
+  </section>
+  <section class="card" aria-labelledby="disk-title">
+    <div class="card__head"><h2 id="disk-title">Recordings storage</h2></div>
+    {% if status and status.disk %}
+    {% set d = status.disk %}
+    <dl class="kv">
+      {% if d.recordings_count is not none %}<dt>Recordings</dt><dd>{{ d.recordings_count | number }}</dd>{% endif %}
+      {% if d.recordings_bytes is not none %}<dt>Space used</dt><dd>{{ d.recordings_bytes | filesize }}</dd>{% endif %}
+      {% if d.free_bytes is not none %}<dt>Free</dt><dd>{{ d.free_bytes | filesize }}{% if d.total_bytes %} of {{ d.total_bytes | filesize }}{% endif %}</dd>{% endif %}
+    </dl>
+    {% if d.free_bytes is not none and d.total_bytes and d.free_bytes / d.total_bytes < 0.1 %}
+    <div class="alert alert--error" role="alert">Less than 10% free: recordings may soon stop saving.</div>
+    {% endif %}
+    {% else %}
+    <p class="muted">This engine version doesn't report disk space.</p>
+    {% endif %}
+  </section>
+  <section class="card" id="updates" aria-labelledby="updates-title">
+    <div class="card__head">
+      <div>
+        <h2 id="updates-title">Updates</h2>
+        <p class="muted small">Nothing here contacts the internet until you press the button.</p>
+      </div>
+      {% if status and not updates_note %}
+      <form method="post" action="/updates/check">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button class="button button--small" type="submit">{{ icon("refresh") }} Check for updates</button>
+      </form>
+      {% endif %}
+    </div>
+    {% if update_error %}<div class="alert alert--error" role="alert">{{ update_error }}</div>{% endif %}
+    {% if updates_note %}
+    <p class="muted">{{ updates_note }}</p>
+    {% elif updates %}
+    <p class="muted">{% if updates.checked_at %}Last checked: {{ updates.checked_at | datetime("%a %-d %b %Y, %H:%M") }}{% else %}Not checked yet.{% endif %}{% if updates.checked_at %} · {% if updates.any_newer %}<strong>An update is available.</strong> Updating is a manual deploy.{% elif updates.ok is sameas false %}Some parts couldn't be checked.{% else %}Everything is up to date.{% endif %}{% endif %}</p>
+    {% if updates.error %}<div class="alert alert--error" role="alert">{{ updates.error }}</div>{% endif %}
+    {% if updates.components %}
+    <ul class="list">
+      {% for c in updates.components %}
+      <li class="list__row">
+        <span class="list__main">
+          <strong>{{ {"engine": "Engine", "dashboard": "Dashboard", "whisper": "Speech-to-text model"}.get(c.name, c.name) }}</strong>
+          <span class="muted"><span class="{{ 'mono' if c.kind == 'model' else '' }}">{{ c.current or "unknown" }}{% if c.latest and c.latest != c.current %} → {{ c.latest }}{% endif %}</span>{% if c.error %} · <span class="text-bad">{{ c.error }}</span>{% endif %}</span>
+        </span>
+        <span class="badges">
+          {% if c.update_available %}<span class="badge badge--info">Update available</span>{% elif c.latest and not c.error %}<span class="badge badge--good">Up to date</span>{% elif c.error %}<span class="badge badge--warn">Couldn't check</span>{% endif %}
+          {% if c.url %}<a class="link-arrow" href="{{ c.url }}" target="_blank" rel="noopener noreferrer">Release notes {{ icon("external") }}<span class="visually-hidden"> (opens on the internet)</span></a>{% endif %}
+        </span>
+      </li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+    {% elif status %}
+    <p class="muted">Not checked yet.</p>
+    {% else %}
+    <p class="muted">Available once the engine is reachable.</p>
+    {% endif %}
+  </section>
   <section class="card" aria-labelledby="dash-title">
     <div class="card__head"><h2 id="dash-title">Dashboard</h2></div>
     <dl class="kv">
       <dt>Version</dt><dd>{{ version }}</dd>
       <dt>Engine address</dt><dd class="mono">{{ engine_url }}</dd>
       <dt>Live events</dt><dd><span class="conn" id="live-conn" data-state="connecting"><span class="conn__dot" aria-hidden="true"></span><span class="conn__text">Checking…</span></span></dd>
+      <dt>Contacts</dt><dd>{{ contacts_count }} saved{% if not contacts_writable %} · <span class="text-bad">read-only (no data folder)</span>{% endif %}{% if contacts_error %} · <span class="text-bad">{{ contacts_error }}</span>{% endif %}</dd>
     </dl>
   </section>
 </div>

@@ -4,13 +4,13 @@
 
   const csrf = document.body.dataset.csrf || "";
 
-  // Toasts, shared with live.js.
+  // Toasts, shared with live.js. Text only; the link (if any) is a same-site path.
   window.nadToast = function (text, href) {
     const box = document.getElementById("toasts");
     if (!box) return;
     const el = document.createElement("div");
     el.className = "toast";
-    if (href) {
+    if (href && href.startsWith("/") && !href.startsWith("//")) {
       const a = document.createElement("a");
       a.href = href;
       a.textContent = text;
@@ -22,11 +22,39 @@
     setTimeout(() => el.remove(), 6000);
   };
 
-  // Confirm destructive forms.
-  document.querySelectorAll("form[data-confirm]").forEach((form) => {
-    form.addEventListener("submit", (event) => {
-      if (!window.confirm(form.dataset.confirm)) event.preventDefault();
+  // New-message badge on the Messages link (and in the tab title).
+  const baseTitle = document.title;
+  window.nadSetBadge = function (count) {
+    const n = Number(count) || 0;
+    document.querySelectorAll("[data-badge=messages]").forEach((el) => {
+      el.textContent = n > 99 ? "99+" : String(n);
+      el.hidden = n === 0;
+      const link = el.closest("a");
+      if (link) link.setAttribute("aria-label", n ? `Messages, ${n} new` : "Messages");
     });
+    document.title = n ? `(${n > 99 ? "99+" : n}) ${baseTitle}` : baseTitle;
+  };
+
+  // Confirm destructive forms, and stop a double tap sending the same form twice.
+  document.querySelectorAll("form").forEach((form) => {
+    form.addEventListener("submit", (event) => {
+      if (form.dataset.busy === "1") {
+        event.preventDefault();
+        return;
+      }
+      if (form.dataset.confirm && !window.confirm(form.dataset.confirm)) {
+        event.preventDefault();
+        return;
+      }
+      if (form.method.toLowerCase() === "post") {
+        form.dataset.busy = "1";
+        form.setAttribute("aria-busy", "true");
+        setTimeout(() => { form.dataset.busy = ""; form.removeAttribute("aria-busy"); }, 8000);
+      }
+    });
+  });
+  window.addEventListener("pageshow", () => {
+    document.querySelectorAll("form[data-busy]").forEach((f) => { f.dataset.busy = ""; f.removeAttribute("aria-busy"); });
   });
 
   // Theme toggle without a page reload (the server-side form still works without JS).
@@ -34,9 +62,11 @@
   if (toggle) {
     const order = { auto: "light", light: "dark", dark: "auto" };
     const icons = { auto: "contrast", light: "sun", dark: "moon" };
+    const names = { auto: "match the system", light: "light", dark: "dark" };
     toggle.addEventListener("click", async (event) => {
       event.preventDefault();
       const next = toggle.value;
+      if (!order[next]) return;
       const body = new URLSearchParams({ csrf_token: csrf, theme: next });
       try {
         await fetch("/theme", { method: "POST", body, credentials: "same-origin", redirect: "manual" });
@@ -45,35 +75,53 @@
       else document.documentElement.dataset.theme = next;
       toggle.dataset.current = next;
       toggle.value = order[next];
-      toggle.setAttribute("aria-label", `Colour theme: ${next}. Switch to ${order[next]}`);
+      toggle.setAttribute("aria-label", `Colour theme: ${names[next]}. Switch to ${names[order[next]]}`);
       toggle.querySelector("use").setAttribute("href", `/static/icons.svg#${icons[next]}`);
     });
   }
 
-  // Engine status pill in the header.
+  // Engine status pill in the header, and the message badge.
   const pill = document.getElementById("engine-pill");
   if (pill) {
     const text = pill.querySelector(".pill__text");
+    let busy = false;
     const refresh = async () => {
+      if (busy) return;
+      busy = true;
       try {
         const resp = await fetch("/api/status", { credentials: "same-origin", headers: { "X-Requested-With": "fetch" } });
-        if (resp.status === 401) { window.location.href = "/login?ok=expired"; return; }
+        if (resp.status === 401) {
+          window.location.href = "/login?ok=expired&next=" + encodeURIComponent(location.pathname + location.search);
+          return;
+        }
         const data = await resp.json();
         if (!data.ok) throw new Error("down");
         if (data.active_calls > 0) {
           pill.className = "pill pill--live";
           text.textContent = data.active_calls === 1 ? "On a call" : `${data.active_calls} calls`;
-        } else {
+        } else if (data.answering_outside) {
           pill.className = "pill pill--ok";
-          text.textContent = data.answering_outside ? "Answering" : "Not answering outside";
+          text.textContent = "Answering";
+        } else {
+          pill.className = "pill pill--warn";
+          text.textContent = "Not answering";
         }
+        if (data.new_messages != null) window.nadSetBadge(data.new_messages);
       } catch (_) {
         pill.className = "pill pill--down";
         text.textContent = "Engine offline";
+      } finally {
+        busy = false;
       }
     };
     refresh();
-    setInterval(() => { if (!document.hidden) refresh(); }, 15000);
+    setInterval(() => { if (!document.hidden) refresh(); }, 30000);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
     document.addEventListener("refresh-status", refresh);
   }
+
+  // Calls page: submit the filters as soon as a select changes (the button still works).
+  document.querySelectorAll("form[data-autosubmit] select, form[data-autosubmit] input[type=date]").forEach((el) => {
+    el.addEventListener("change", () => el.form.requestSubmit ? el.form.requestSubmit() : el.form.submit());
+  });
 })();

@@ -32,21 +32,41 @@ How the whole system fits together is written up in
 ## Features
 
 - **Live**: the call in progress, with the transcript streaming in turn by turn over the
-  engine's `/api/events` WebSocket, a call timer and a toast when a message is taken.
+  engine's `/api/events` WebSocket, a call timer and a toast when a message is taken. The
+  tiles and the recent calls refresh as soon as a call ends (and every 20 seconds anyway,
+  every 5 while the live feed is down), and it catches up after a dropped connection or a
+  phone waking from sleep. One tap turns answering the outside line on or off.
 - **Calls**: every call with caller, mode, outcome, duration and average first-words latency.
-  Filter by caller name or number, mode, outcome and length.
+  Search by name (contact or given), number, date, mode, outcome and length; searches look
+  through the 2,000 most recent calls per page and carry on from there.
 - **Call detail**: a chat-style transcript with speech-to-text, language model and first-words
   timings on each turn, tool calls shown as chips (click for arguments and result), an audio
-  player for the recording and a WAV download.
-- **Messages**: new and done messages, one-tap call back, mark done or new.
-- **Allow and block lists**: add or remove numbers, or edit a list as text.
-- **Settings**: answering the outside line on or off, voice, barge-in level and echo factor,
-  maximum call length and call recording.
-- **Stats**: calls, messages and transfers per day over 7, 30 or 90 days, plus average
-  latencies, with a table view of the numbers.
-- **Health**: engine reachability, version, uptime and the STT, LLM and TTS models in use.
-- Light and dark themes (follows your system, or choose one), works on phones, keyboard and
-  screen-reader friendly, and loads nothing from the internet.
+  player for the recording and a WAV download, a plain-text export, and one tap to call back,
+  save the caller as a contact, or put them on the allow or block list.
+- **Messages**: new and done messages, one-tap call back, mark done or new, mark all done, and a
+  badge on the Messages tab (and in the browser tab's title) with the number of new messages.
+- **Contacts and lists**: names for the numbers that call, shown instead of the name a caller
+  gives (which can't be trusted); add or remove allow- and block-list numbers, or edit a list
+  as text.
+- **Settings**: answering the outside line on or off, after-hours messages-only window, voice
+  (Kokoro voice names), barge-in level and echo factor, maximum call length and call recording.
+  Settings a newer engine adds (`background_ratio`, `ask_name_prompt`) appear when it reports them.
+- **Stats**: calls, messages and transfers per day over 7, 30 or 90 days, how calls ended, the
+  most frequent outside callers, calls by time of day, average call length and latencies.
+- **Health**: engine reachability, version, uptime, the STT, LLM and TTS models in use, their
+  timings, recordings disk space (when the engine reports it) and a **Check for updates**
+  button.
+- Light and dark themes (follows your system, or choose one), a thumb-friendly tab bar on
+  phones, keyboard and screen-reader friendly.
+
+### Everything stays on your network
+
+The dashboard loads nothing from the internet: no CDN fonts, scripts or styles, no analytics,
+no external images. A strict Content Security Policy (`default-src 'self'`) enforces it, and a
+test checks that every page only references its own files. The one exception is the **Check
+for updates** button on the Health page: pressing it asks the engine to look up the latest
+releases (the engine makes those requests, never the browser or the dashboard). Nothing checks
+automatically, on page load or on a timer. Release-note links open only when you click them.
 
 ## Screenshots
 
@@ -170,6 +190,7 @@ Settings come from the TOML file; the environment variables override it.
 | `server.cookie_secure` | `DASHBOARD_COOKIE_SECURE` | `false` | Mark cookies `Secure`. Turn on when serving over HTTPS. |
 | `server.session_hours` | | `12` | How long a sign-in lasts. |
 | `server.timezone` | `DASHBOARD_TIMEZONE` | `Australia/Melbourne` | Time zone for dates and times on screen. |
+| `server.data_dir` | `DASHBOARD_DATA_DIR` | `$STATE_DIRECTORY` | Folder for `contacts.json`. Without a writable folder, contacts are read-only. |
 | `engine.url` | `DASHBOARD_ENGINE_URL` | `http://127.0.0.1:8099` | The engine's HTTP API. |
 | `engine.token` | `DASHBOARD_ENGINE_TOKEN` | empty | The engine's `api_token`. Never sent to browsers. |
 | `engine.timeout_s` | | `5` | Timeout for engine requests. |
@@ -193,8 +214,11 @@ Commands:
 - **LAN only.** There is one admin account and no multi-factor sign-in. Never expose the port to
   the internet; use a VPN to reach it from outside.
 - **Passwords** are stored only as argon2id hashes. Changing the hash signs every session out.
-- **Sessions** are HMAC-signed, `HttpOnly`, `SameSite=Strict` cookies that expire after
-  `session_hours`. Set `cookie_secure = true` if you put the dashboard behind HTTPS.
+- **Sessions** are HMAC-signed, `HttpOnly`, `SameSite=Lax` cookies that expire after
+  `session_hours` (Lax so a link from a notification opens the dashboard signed in; cross-site
+  POSTs still carry no cookie). Signing out revokes that session on the server too, so a
+  copied cookie stops working; the live feed closes within 30 seconds. Set
+  `cookie_secure = true` if you put the dashboard behind HTTPS.
 - **CSRF**: every POST needs a per-session token and a same-origin `Origin` header when the
   browser sends one. The sign-in form has its own token.
 - **Sign-in rate limit**: after `login_attempts` failures from one address within
@@ -204,6 +228,9 @@ Commands:
   the dashboard, including for recordings and the live event stream.
 - **Headers**: a strict Content Security Policy (no inline scripts or styles, no third-party
   hosts), `X-Frame-Options: DENY`, `nosniff`, `no-store` caching for pages and no server banner.
+- **Caller speech is untrusted.** Everything the engine reports is escaped, bidi-override and
+  control characters are removed, `tel:` links are built from digits only, and release-note
+  links must be `https`. Redirect targets must be same-site paths.
 - **Recordings** are personal information. The dashboard streams them only to a signed-in
   session and never caches them. Check the call-recording laws in your state before turning
   recording on.
@@ -220,7 +247,7 @@ python -m pytest
 
 The tests run the dashboard against the mock engine in-process (and on a real port for the
 WebSocket proxy), covering sign-in, rate limiting, sessions, CSRF, proxying, recordings,
-settings, lists, messages and every page.
+settings, lists, contacts, messages, update checks, hostile engine data and every page.
 
 To refresh the screenshots:
 
@@ -234,9 +261,16 @@ python scripts/screenshots.py
 ### Engine API used
 
 The dashboard uses the engine endpoints documented in the engine's README: `GET /api/status`,
-`GET /api/calls`, `GET /api/calls/{id}`, `GET /api/calls/{id}/recording`, `GET /api/messages`,
-`POST /api/messages/{id}`, `GET`/`PUT /api/lists/{allow|block}`, `GET`/`PUT /api/settings`,
-`GET /api/stats` and the `/api/events` WebSocket.
+`GET /api/calls`, `GET /api/calls/{id}`, `GET /api/calls/{id}/recording` (range requests are
+passed through), `GET /api/messages`, `POST /api/messages/{id}`, `GET`/`PUT /api/lists/{allow|block}`,
+`GET`/`PUT /api/settings`, `GET /api/stats`, `GET /api/v1/updates`, `POST /api/v1/updates/check`
+and the `/api/events` WebSocket.
+
+It copes with an older or newer engine: missing fields show as "—", unknown settings are never
+sent back, and these optional extras are shown when an engine sends them: `status.disk`
+(`recordings_count`, `recordings_bytes`, `free_bytes`, `total_bytes`), `status.timings`
+(`stt_ms`, `llm_ms`, `tts_ms`, `first_words_ms`), `status.after_hours_now`, `stats.avg_tts_ms`
+and a message's `caller_number`.
 
 ## Related projects
 

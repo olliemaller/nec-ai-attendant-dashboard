@@ -24,6 +24,7 @@ ENV_OVERRIDES = {
     "DASHBOARD_SECRET_KEY": ("server", "secret_key", str),
     "DASHBOARD_COOKIE_SECURE": ("server", "cookie_secure", "bool"),
     "DASHBOARD_TIMEZONE": ("server", "timezone", str),
+    "DASHBOARD_DATA_DIR": ("server", "data_dir", str),
     "DASHBOARD_ENGINE_URL": ("engine", "url", str),
     "DASHBOARD_ENGINE_TOKEN": ("engine", "token", str),
     "DASHBOARD_USERNAME": ("auth", "username", str),
@@ -43,6 +44,7 @@ class Settings:
     cookie_secure: bool = False
     session_hours: float = 12.0
     timezone: str = "Australia/Melbourne"
+    data_dir: str = ""
     engine_url: str = "http://127.0.0.1:8099"
     engine_token: str = ""
     engine_timeout_s: float = 5.0
@@ -124,6 +126,8 @@ def load_settings(path: str | os.PathLike[str] | None = None, *, env=None) -> Se
             cookie_secure=bool(server.get("cookie_secure", False)),
             session_hours=float(server.get("session_hours", Settings.session_hours)),
             timezone=str(server.get("timezone", Settings.timezone)),
+            # systemd sets $STATE_DIRECTORY when the unit has StateDirectory=.
+            data_dir=str(server.get("data_dir") or env.get("STATE_DIRECTORY", "").split(":")[0]),
             engine_url=str(engine.get("url", Settings.engine_url)).rstrip("/"),
             engine_token=str(engine.get("token", "")),
             engine_timeout_s=float(engine.get("timeout_s", Settings.engine_timeout_s)),

@@ -19,6 +19,9 @@ ExecStart=/opt/nec-ai-attendant-dashboard/.venv/bin/python -m dashboard --config
 EnvironmentFile=-/etc/nec-ai-attendant-dashboard/dashboard.env
 Restart=on-failure
 RestartSec=5
+# Contacts are kept in /var/lib/attendant-dashboard (the dashboard reads $STATE_DIRECTORY).
+StateDirectory=attendant-dashboard
+StateDirectoryMode=0700
 
 # Hardening. These work in an unprivileged Proxmox LXC; if the service fails to start with
 # a namespace error on an older host, comment out the Protect*/Private* lines.

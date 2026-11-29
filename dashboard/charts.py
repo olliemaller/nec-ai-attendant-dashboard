@@ -40,7 +40,7 @@ def _label(d: str) -> str:
         return d
 
 
-def _frame(y_max: int, n: int, dates: list[str]) -> list[str]:
+def _frame(y_max: int, n: int, dates: list[str], every: int | None = None) -> list[str]:
     plot_w = WIDTH - PAD_L - PAD_R
     plot_h = HEIGHT - PAD_T - PAD_B
     parts = []
@@ -50,7 +50,7 @@ def _frame(y_max: int, n: int, dates: list[str]) -> list[str]:
         parts.append(f'<line class="gridline" x1="{PAD_L}" x2="{WIDTH - PAD_R}" y1="{y:.1f}" y2="{y:.1f}"/>')
         parts.append(f'<text class="tick" x="{PAD_L - 8}" y="{y + 4:.1f}" text-anchor="end">{v:g}</text>')
     if n:
-        step = max(1, math.ceil(n / 7))
+        step = every or max(1, math.ceil(n / 7))
         for i in range(0, n, step):
             x = PAD_L + plot_w * (i + 0.5) / n
             parts.append(
@@ -60,8 +60,8 @@ def _frame(y_max: int, n: int, dates: list[str]) -> list[str]:
     return parts
 
 
-def bar_chart(per_day: list[dict], key: str, label: str) -> str:
-    """Single-series bar chart of ``key`` per day."""
+def bar_chart(per_day: list[dict], key: str, label: str, unit: str = "day", every: int | None = None) -> str:
+    """Single-series bar chart of ``key`` per day (or per ``unit``, with ``date`` as the label)."""
     n = len(per_day)
     values = [int(d.get(key) or 0) for d in per_day]
     dates = [str(d.get("date", "")) for d in per_day]
@@ -70,9 +70,10 @@ def bar_chart(per_day: list[dict], key: str, label: str) -> str:
     plot_h = HEIGHT - PAD_T - PAD_B
     parts = [
         f'<svg class="chart" viewBox="0 0 {WIDTH} {HEIGHT}" role="img" '
-        f'aria-label="{escape(label)} per day, {n} days" preserveAspectRatio="xMidYMid meet">'
+        f'aria-label="{escape(label)} per {escape(unit)}, {n} {escape(unit)}s" '
+        'preserveAspectRatio="xMidYMid meet">'
     ]
-    parts += _frame(y_max, n, dates)
+    parts += _frame(y_max, n, dates, every)
     if n:
         slot = plot_w / n
         bar_w = max(2.0, slot - 2)

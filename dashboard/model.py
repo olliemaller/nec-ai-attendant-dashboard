@@ -1,0 +1,295 @@
+"""Normalise what the engine returns, so templates never trip over a missing or odd field.
+
+Everything a caller says is attacker-controlled, and an older or newer engine may leave
+fields out or add new ones. These helpers turn each record into a predictable shape:
+strings are strings, numbers are numbers or ``None``, and unknown enum values fall back
+to something safe. Jinja's autoescaping then takes care of the text itself.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import re
+import time
+from typing import Any
+
+from .formatting import parse_dt
+
+OUTCOMES = ("transfer", "message", "hangup", "caller_hung_up", "fallback")
+ROLES = ("caller", "attendant", "tool", "system")
+MODES = ("outside", "internal")
+# A call the engine still reports as live after this long is treated as unfinished: the engine
+# was probably restarted mid-call and never closed it.
+STALE_LIVE_S = 2 * 3600
+MAX_TEXT = 20_000
+
+
+# Bidi overrides and isolates can make text display in a misleading order ("\u202e" flips what
+# follows), and other control characters have no business in a caller's words.
+_UNSAFE_CHARS = re.compile(r"[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069\ufeff]")
+
+
+def text(value: Any, limit: int = MAX_TEXT) -> str:
+    if value is None:
+        return ""
+    if isinstance(value, (dict, list)):
+        value = json.dumps(value, ensure_ascii=False)
+    return _UNSAFE_CHARS.sub("", str(value)[:limit])
+
+
+def number(value: Any) -> float | None:
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        out = float(value)
+    except (TypeError, ValueError):
+        return None
+    return out if math.isfinite(out) else None
+
+
+def integer(value: Any, default: int = 0) -> int:
+    n = number(value)
+    return default if n is None else int(n)
+
+
+def _id(value: Any) -> str:
+    return text(value, 64)
+
+
+def call(raw: Any, now: float | None = None) -> dict[str, Any] | None:
+    """A call summary (and its turns, if present). ``None`` if it has no usable id."""
+    if not isinstance(raw, dict) or raw.get("id") in (None, ""):
+        return None
+    now = time.time() if now is None else now
+    outcome = raw.get("outcome") if raw.get("outcome") in OUTCOMES else None
+    started = parse_dt(raw.get("started_at"))
+    ended_at = raw.get("ended_at") or None
+    status = raw.get("status") if raw.get("status") in ("live", "done") else None
+    live = ended_at is None and outcome is None and status != "done"
+    if live and started is not None and now - started.timestamp() > STALE_LIVE_S:
+        live = False
+    extension = text(raw.get("extension"), 32)
+    target = text(raw.get("target"), 200)
+    target_name = text(raw.get("target_name"), 200)
+    flags = raw.get("flags") if isinstance(raw.get("flags"), list) else []
+    out = {
+        "id": _id(raw["id"]),
+        "started_at": raw.get("started_at") if started else None,
+        "ended_at": ended_at if parse_dt(ended_at) else None,
+        "caller": text(raw.get("caller"), 32),
+        "caller_name": text(raw.get("caller_name"), 200).strip(),
+        "mode": raw.get("mode") if raw.get("mode") in MODES else "outside",
+        "outcome": outcome,
+        "status": status,
+        "in_progress": live,
+        "unfinished": outcome is None and not live,
+        # The engine sends target as a name where it knows one, extension as the phone that rang.
+        "target": target_name or target,
+        "extension": extension if extension and extension != (target_name or target) else "",
+        "duration_s": number(raw.get("duration_s")),
+        "first_words_ms_avg": number(raw.get("first_words_ms_avg")),
+        "recording": raw.get("recording") is True,
+        "allowlisted": raw.get("allowlisted") is True,
+        "flags": [text(f, 40) for f in flags[:10]],
+    }
+    if "turns" in raw:
+        turns = raw.get("turns") if isinstance(raw.get("turns"), list) else []
+        out["turns"] = [t for t in (turn(x) for x in turns) if t is not None]
+    return out
+
+
+def calls(raw: Any, now: float | None = None) -> list[dict[str, Any]]:
+    if not isinstance(raw, list):
+        return []
+    now = time.time() if now is None else now
+    return [c for c in (call(x, now) for x in raw) if c is not None]
+
+
+def _json_value(value: Any) -> Any:
+    if isinstance(value, str):
+        try:
+            return json.loads(value)
+        except ValueError:
+            return value
+    return value
+
+
+def turn(raw: Any) -> dict[str, Any] | None:
+    if not isinstance(raw, dict):
+        return None
+    role = raw.get("role") if raw.get("role") in ROLES else "system"
+    args = _json_value(raw.get("args"))
+    return {
+        "t_ms": number(raw.get("t_ms")) or 0,
+        "role": role,
+        "text": text(raw.get("text")),
+        "stt_ms": number(raw.get("stt_ms")),
+        "llm_ms": number(raw.get("llm_ms")),
+        "first_words_ms": number(raw.get("first_words_ms")),
+        "tool": text(raw.get("tool"), 80) or None,
+        "args": args
+        if isinstance(args, dict)
+        else ({"value": text(args)} if args not in (None, "") else None),
+        "result": _json_value(raw.get("result")),
+    }
+
+
+def message(raw: Any) -> dict[str, Any] | None:
+    if not isinstance(raw, dict) or raw.get("id") in (None, ""):
+        return None
+    created = raw.get("created_at")
+    return {
+        "id": _id(raw["id"]),
+        "call_id": _id(raw.get("call_id")) if raw.get("call_id") not in (None, "") else None,
+        "created_at": created if parse_dt(created) else None,
+        "for_person": text(raw.get("for_person"), 200).strip(),
+        "caller_name": text(raw.get("caller_name"), 200).strip(),
+        "caller_number": text(raw.get("caller_number"), 32),
+        "callback_number": text(raw.get("callback_number"), 64).strip(),
+        "message": text(raw.get("message")),
+        "status": "done" if raw.get("status") == "done" else "new",
+    }
+
+
+def messages(raw: Any) -> list[dict[str, Any]]:
+    if not isinstance(raw, list):
+        return []
+    return [m for m in (message(x) for x in raw) if m is not None]
+
+
+def numbers(raw: Any) -> list[str]:
+    if not isinstance(raw, list):
+        return []
+    return [text(n, 32) for n in raw if isinstance(n, (str, int)) and not isinstance(n, bool)]
+
+
+def stats(raw: Any) -> dict[str, Any]:
+    raw = raw if isinstance(raw, dict) else {}
+    per_day = []
+    for d in raw.get("per_day") if isinstance(raw.get("per_day"), list) else []:
+        if not isinstance(d, dict) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(d.get("date", ""))):
+            continue
+        per_day.append(
+            {
+                "date": str(d["date"]),
+                "calls": max(0, integer(d.get("calls"))),
+                "messages": max(0, integer(d.get("messages"))),
+                "transfers": max(0, integer(d.get("transfers"))),
+            }
+        )
+    return {
+        "per_day": per_day,
+        "avg_first_words_ms": number(raw.get("avg_first_words_ms")),
+        "avg_stt_ms": number(raw.get("avg_stt_ms")),
+        "avg_llm_ms": number(raw.get("avg_llm_ms")),
+        "avg_tts_ms": number(raw.get("avg_tts_ms")),
+    }
+
+
+def status(raw: Any) -> dict[str, Any] | None:
+    if not isinstance(raw, dict):
+        return None
+    models = raw.get("models") if isinstance(raw.get("models"), dict) else {}
+    disk = raw.get("disk") if isinstance(raw.get("disk"), dict) else {}
+    timings = raw.get("timings") if isinstance(raw.get("timings"), dict) else {}
+    last = raw.get("last_call_at")
+    return {
+        "version": text(raw.get("version"), 40) or "unknown",
+        "uptime_s": number(raw.get("uptime_s")),
+        "answering_outside": raw.get("answering_outside") is True,
+        "after_hours_now": raw.get("after_hours_now")
+        if isinstance(raw.get("after_hours_now"), bool)
+        else None,
+        "active_calls": max(0, integer(raw.get("active_calls"))),
+        "models": {k: text(models.get(k), 200) for k in ("stt", "llm", "tts")},
+        "last_call_at": last if parse_dt(last) else None,
+        # Optional extras a newer engine may send (see the dashboard README).
+        "disk": {
+            k: number(disk.get(k))
+            for k in ("recordings_bytes", "recordings_count", "free_bytes", "total_bytes")
+            if number(disk.get(k)) is not None
+        },
+        "timings": {
+            k: number(timings.get(k))
+            for k in ("stt_ms", "llm_ms", "tts_ms", "first_words_ms")
+            if number(timings.get(k)) is not None
+        },
+    }
+
+
+def settings(raw: Any) -> dict[str, Any]:
+    return dict(raw) if isinstance(raw, dict) else {}
+
+
+def local_date(value: Any, tz) -> str:
+    dt = parse_dt(value)
+    if dt is None:
+        return ""
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=tz)
+    return dt.astimezone(tz).date().isoformat()
+
+
+def local_hour(value: Any, tz) -> int | None:
+    dt = parse_dt(value)
+    if dt is None:
+        return None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=tz)
+    return dt.astimezone(tz).hour
+
+
+def updates(raw: Any) -> dict[str, Any]:
+    """The engine's update check (see CONTRACT: /api/v1/updates), made safe to show.
+
+    Also accepts a bare list of components and the older current/latest/update_available names.
+    Release links are kept only if they are https. Model versions are commit hashes: shortened.
+    """
+    if isinstance(raw, list):
+        raw = {"components": raw}
+    raw = raw if isinstance(raw, dict) else {}
+    items = raw.get("components")
+    if not isinstance(items, list):
+        items = []
+    components = []
+    for c in items[:20]:
+        if not isinstance(c, dict):
+            continue
+        kind = "model" if c.get("kind") == "model" else "app"
+        limit = 12 if kind == "model" else 40
+
+        def version(*keys: str, c=c, limit=limit) -> str:
+            for key in keys:
+                if c.get(key) not in (None, ""):
+                    return text(c.get(key), 80)[:limit]
+            return ""
+
+        current = version("installed", "current", "current_version")
+        latest = version("latest", "latest_version")
+        url = text(c.get("url") or c.get("release_url"), 300)
+        if not re.fullmatch(r"https://[^\s\"'<>]+", url):
+            url = ""
+        flag = c.get("newer", c.get("update_available"))
+        components.append(
+            {
+                "name": text(c.get("name") or c.get("component"), 80) or "component",
+                "kind": kind,
+                "source": text(c.get("source"), 120),
+                "current": current,
+                "latest": latest,
+                "url": url,
+                "update_available": flag
+                if isinstance(flag, bool)
+                else bool(latest and current and latest != current),
+                "error": text(c.get("error"), 200),
+            }
+        )
+    checked = raw.get("checked_at") or raw.get("last_checked")
+    return {
+        "checked_at": checked if parse_dt(checked) else None,
+        "ok": raw.get("ok") if isinstance(raw.get("ok"), bool) else None,
+        "any_newer": any(c["update_available"] for c in components) or raw.get("any_newer") is True,
+        "components": components,
+        "error": text(raw.get("error"), 200),
+    }

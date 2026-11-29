@@ -66,6 +66,9 @@ def make_filters(tz: ZoneInfo) -> dict:
         "outcome_tone": lambda v: OUTCOME_TONES.get(v or "", "neutral"),
         "mode_label": lambda v: MODE_LABELS.get(v or "", v or "—"),
         "offset": offset,
+        "tel": tel,
+        "number": number_filter,
+        "filesize": filesize,
     }
 
 
@@ -136,3 +139,31 @@ def normalise_number(value: str) -> str | None:
     if plus and digits.startswith("61") and len(digits) == 11:
         return "0" + digits[2:]
     return ("+" if plus else "") + digits
+
+
+def tel(value) -> str:
+    """A safe ``tel:`` target: digits and a leading +, or empty if there is nothing to dial."""
+    raw = str(value or "").strip()
+    digits = _DIGITS.sub("", raw)
+    if not 3 <= len(digits) <= 15:
+        return ""
+    return ("+" if raw.startswith("+") else "") + digits
+
+
+def number_filter(value, decimals: int = 0) -> str:
+    try:
+        return f"{float(value):,.{decimals}f}"
+    except (TypeError, ValueError):
+        return "—"
+
+
+def filesize(value) -> str:
+    try:
+        size = float(value)
+    except (TypeError, ValueError):
+        return "—"
+    for unit in ("bytes", "KB", "MB", "GB", "TB"):
+        if size < 1000 or unit == "TB":
+            return f"{size:.0f} {unit}" if unit == "bytes" else f"{size:.1f} {unit}"
+        size /= 1000
+    return "—"

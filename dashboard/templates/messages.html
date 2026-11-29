@@ -7,6 +7,12 @@
     <h1>Messages</h1>
     <p class="muted">Messages the attendant took for the household.</p>
   </div>
+  {% if counts.new %}
+  <form method="post" action="/messages/done-all" data-confirm="Mark all {{ counts.new }} new message{{ '' if counts.new == 1 else 's' }} as done?">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button class="button button--small" type="submit">{{ icon("check") }} Mark all done</button>
+  </form>
+  {% endif %}
 </div>
 <nav class="segmented" aria-label="Message filter">
   {% for value, label in [("new", "New"), ("done", "Done"), ("all", "All")] %}
@@ -21,18 +27,20 @@
   {% for m in messages %}
   <li class="card message{% if m.status == 'new' %} message--new{% endif %}">
     <div class="message__head">
-      <div>
-        <h2 class="message__title">For {{ m.for_person or "anyone" }}</h2>
-        <p class="muted">From {{ m.caller_name or "Unknown caller" }} · {{ m.created_at | datetime }}</p>
+      <div class="min-w-0">
+        <h2 class="message__title truncate">For <bdi>{{ m.for_person or "anyone" }}</bdi></h2>
+        <p class="muted">From <bdi>{{ m.contact or m.caller_name or "an unknown caller" }}</bdi> · {{ m.created_at | datetime }}</p>
       </div>
       {% if m.status == "new" %}<span class="badge badge--info">New</span>{% else %}<span class="badge badge--neutral">Done</span>{% endif %}
     </div>
-    <blockquote class="quote">{{ m.message }}</blockquote>
+    <blockquote class="quote" dir="auto">{{ m.message or "(no message text)" }}</blockquote>
     <div class="message__actions">
-      {% if m.callback_number %}
-      <a class="button button--small" href="tel:{{ m.callback_number }}">{{ icon("phone") }} Call back {{ m.callback_number | phone }}</a>
+      {% if m.callback_number | tel %}
+      <a class="button button--small" href="tel:{{ m.callback_number | tel }}">{{ icon("phone") }} Call back {{ m.callback_number | phone }}</a>
+      {% elif m.callback_number %}
+      <span class="muted">Call back on: <bdi>{{ m.callback_number }}</bdi></span>
       {% endif %}
-      {% if m.call_id %}<a class="button button--small button--ghost" href="/calls/{{ m.call_id }}">View call</a>{% endif %}
+      {% if m.call_id %}<a class="button button--small button--ghost" href="/calls/{{ m.call_id | urlencode }}">View call</a>{% endif %}
       <form method="post" action="/messages/{{ m.id }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <input type="hidden" name="back" value="/messages?status={{ status }}">
@@ -49,7 +57,7 @@
 {% else %}
 <section class="card empty">
   {{ icon("inbox", "icon icon--lg") }}
-  <p>{% if status == "new" %}No new messages. All caught up.{% else %}No messages here.{% endif %}</p>
+  <p>{% if status == "new" %}No new messages. All caught up.{% elif status == "done" %}Nothing marked done yet.{% else %}No messages yet.{% endif %}</p>
 </section>
 {% endif %}
 {% endblock %}

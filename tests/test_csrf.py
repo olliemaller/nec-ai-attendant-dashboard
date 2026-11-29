@@ -10,7 +10,7 @@ POSTS = [
     (
         "/settings",
         {
-            "voice": "en_GB-alba-medium",
+            "voice": "bf_emma",
             "barge_rms": "900",
             "barge_echo_factor": "2.5",
             "max_call_seconds": "300",

@@ -3,12 +3,23 @@
 {%- else %}<span class="badge badge--live">In progress</span>{% endif %}
 {%- endmacro %}
 
+{% macro call_badge(call) -%}
+{% if call.outcome %}<span class="badge badge--{{ call.outcome | outcome_tone }}">{{ call.outcome | outcome_label }}</span>
+{%- elif call.in_progress %}<span class="badge badge--live">In progress</span>
+{%- else %}<span class="badge badge--neutral" title="The engine never recorded how this call ended">Unfinished</span>{% endif %}
+{%- endmacro %}
+
 {% macro mode_badge(mode) -%}
 <span class="badge badge--outline">{{ mode | mode_label }}</span>
 {%- endmacro %}
 
+{# The household's own name for the number wins over whatever name the caller gave. #}
 {% macro caller_label(call) -%}
-{% if call.caller_name %}{{ call.caller_name }}{% else %}{{ call.caller | phone }}{% endif %}
+{% if call.contact %}<bdi>{{ call.contact }}</bdi>{% elif call.caller_name %}<bdi>{{ call.caller_name }}</bdi>{% elif call.caller %}{{ call.caller | phone }}{% else %}Number withheld{% endif %}
+{%- endmacro %}
+
+{% macro caller_sub(call) -%}
+{% if (call.contact or call.caller_name) and call.caller %}{{ call.caller | phone }}{% endif %}
 {%- endmacro %}
 
 {% macro icon(name, cls="icon") -%}
@@ -31,13 +42,14 @@
       <dt>At</dt><dd>{{ turn.t_ms | offset }}</dd>
     </dl>
   </details>
+  {% if turn.text %}<p class="turn__said">“<bdi>{{ turn.text }}</bdi>”</p>{% endif %}
 </li>
 {% elif role == "system" %}
-<li class="turn turn--system"><span>{{ turn.text }}</span> <span class="muted">{{ turn.t_ms | offset }}</span></li>
+<li class="turn turn--system"><span><bdi>{{ turn.text }}</bdi></span> <span class="muted">{{ turn.t_ms | offset }}</span></li>
 {% else %}
 <li class="turn turn--{{ role }}">
   <div class="turn__who">{{ "Attendant" if role == "attendant" else "Caller" }}</div>
-  <div class="bubble"><p>{{ turn.text }}</p></div>
+  <div class="bubble"><p dir="auto">{{ turn.text }}</p></div>
   <div class="turn__meta">
     <span>{{ turn.t_ms | offset }}</span>
     {% if turn.stt_ms %}<span class="timing" title="Speech-to-text time">STT {{ turn.stt_ms | ms }}</span>{% endif %}
@@ -46,4 +58,20 @@
   </div>
 </li>
 {% endif %}
+{%- endmacro %}
+
+{% macro recent_rows(recent) -%}
+{% for c in recent %}
+<li>
+  <a class="list__row" href="/calls/{{ c.id | urlencode }}">
+    <span class="list__main">
+      <strong>{{ caller_label(c) }}</strong>
+      <span class="muted">{{ c.started_at | datetime }} · {{ c.duration_s | duration }}</span>
+    </span>
+    {{ call_badge(c) }}
+  </a>
+</li>
+{% else %}
+<li class="muted list__empty">No calls yet. They show up here as soon as one ends.</li>
+{% endfor %}
 {%- endmacro %}

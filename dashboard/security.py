@@ -45,24 +45,38 @@ class Session:
     username: str
     csrf: str
     issued_at: float
+    sid: str = ""
 
 
 class SessionManager:
     """Stateless sessions in an HMAC-signed, time-limited cookie.
 
     The cookie carries a fingerprint of the password hash, so changing the admin
-    password signs every existing session out.
+    password signs every existing session out. Signing out records the session's id in a
+    small in-memory deny list until the cookie would have expired anyway, so a copy of the
+    cookie stops working too.
     """
 
-    def __init__(self, secret_key: str, max_age_s: float, password_hash: str):
+    MAX_REVOKED = 10_000
+
+    def __init__(self, secret_key: str, max_age_s: float, password_hash: str, clock=time.time):
         self.max_age_s = max_age_s
+        self._clock = clock
+        self._revoked: dict[str, float] = {}
         self._signer = TimestampSigner(secret_key, salt="nad-session")
         self._login_signer = TimestampSigner(secret_key, salt="nad-login-csrf")
         self._pw_fp = hashlib.sha256(password_hash.encode()).hexdigest()[:16]
 
     def issue(self, username: str) -> tuple[str, Session]:
-        session = Session(username=username, csrf=secrets.token_urlsafe(32), issued_at=time.time())
-        payload = json.dumps({"u": username, "c": session.csrf, "p": self._pw_fp}, separators=(",", ":"))
+        session = Session(
+            username=username,
+            csrf=secrets.token_urlsafe(32),
+            issued_at=self._clock(),
+            sid=secrets.token_urlsafe(12),
+        )
+        payload = json.dumps(
+            {"u": username, "c": session.csrf, "p": self._pw_fp, "s": session.sid}, separators=(",", ":")
+        )
         return self._signer.sign(payload.encode()).decode(), session
 
     def load(self, cookie: str | None) -> Session | None:
@@ -77,7 +91,19 @@ class SessionManager:
             return None
         if not isinstance(data.get("u"), str) or not isinstance(data.get("c"), str):
             return None
-        return Session(username=data["u"], csrf=data["c"], issued_at=ts.timestamp())
+        sid = data.get("s")
+        if not isinstance(sid, str) or not sid or sid in self._revoked:
+            return None
+        return Session(username=data["u"], csrf=data["c"], issued_at=ts.timestamp(), sid=sid)
+
+    def revoke(self, session: Session) -> None:
+        now = self._clock()
+        for sid, until in list(self._revoked.items()):
+            if until < now:
+                del self._revoked[sid]
+        if len(self._revoked) >= self.MAX_REVOKED:
+            self._revoked.pop(next(iter(self._revoked)))
+        self._revoked[session.sid] = session.issued_at + self.max_age_s
 
     # Login-form CSRF (double submit with a signed cookie, before there is a session).
     def issue_login_token(self) -> tuple[str, str]:

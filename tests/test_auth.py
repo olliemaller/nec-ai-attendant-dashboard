@@ -44,7 +44,8 @@ def test_login_success_sets_hardened_cookie(client):
     cookie = resp.headers["set-cookie"]
     assert SESSION_COOKIE in cookie
     assert "HttpOnly" in cookie
-    assert "SameSite=strict" in cookie or "samesite=strict" in cookie.lower()
+    # Lax, so links from notifications open signed in; POSTs still need a CSRF token.
+    assert "samesite=lax" in cookie.lower()
     assert client.get("/live").status_code == 200
 
 

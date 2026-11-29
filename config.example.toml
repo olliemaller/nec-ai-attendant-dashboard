@@ -15,6 +15,9 @@ secret_key = ""
 cookie_secure = false
 session_hours = 12
 timezone = "Australia/Melbourne"
+# Folder for the household's contacts (contacts.json). Leave empty to use systemd's
+# $STATE_DIRECTORY (StateDirectory= in the unit). Without a writable folder contacts are read-only.
+data_dir = ""
 
 [engine]
 # Where the nec-ai-attendant engine's HTTP API listens.

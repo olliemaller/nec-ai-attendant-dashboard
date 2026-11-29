@@ -10,25 +10,30 @@ import contextlib
 import copy
 import hmac
 import random
+import re
 import time
 from datetime import datetime, timedelta
 from functools import lru_cache
 from typing import Annotated
 
 from fastapi import Body, FastAPI, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import Response
+from fastapi.responses import JSONResponse, Response
 
 from .audio import make_wav
-from .data import INTERNAL_CALLERS, OUTCOMES, OUTSIDE_CALLERS, TZ, build_turns, generate
+from .data import INTERNAL_CALLERS, OUTCOMES, OUTSIDE_CALLERS, TZ, build_turns, generate, target_fields
 
 SETTINGS_KEYS = {
     "answering_outside": bool,
-    "voice": str,
+    "voice": "voice",
     "barge_rms": int,
     "barge_echo_factor": float,
     "max_call_seconds": int,
     "record_calls": bool,
+    "after_hours_enabled": bool,
+    "after_hours_start": "time",
+    "after_hours_end": "time",
 }
+LIMITS = {"barge_rms": (0, 32767), "barge_echo_factor": (0.0, 10.0), "max_call_seconds": (30, 3600)}
 SUMMARY_KEYS = (
     "id",
     "started_at",
@@ -38,6 +43,11 @@ SUMMARY_KEYS = (
     "mode",
     "outcome",
     "target",
+    "target_name",
+    "extension",
+    "status",
+    "allowlisted",
+    "flags",
     "duration_s",
     "first_words_ms_avg",
     "recording",
@@ -53,16 +63,21 @@ class MockState:
         self.block = ["0491570313"]
         self.settings = {
             "answering_outside": True,
-            "voice": "en_GB-alba-medium",
+            "voice": "bf_emma",
             "barge_rms": 900,
             "barge_echo_factor": 2.5,
             "max_call_seconds": 300,
             "record_calls": True,
+            "after_hours_enabled": True,
+            "after_hours_start": "22:00",
+            "after_hours_end": "07:00",
         }
+        self.updates: dict = {"checked_at": None, "ok": None, "any_newer": False, "components": []}
         self.clients: set[WebSocket] = set()
 
-    def next_call_id(self) -> int:
-        return max((c["id"] for c in self.calls), default=1000) + 1
+    def next_call_id(self) -> str:
+        self.call_seq = getattr(self, "call_seq", 900000) + 1
+        return f"{int(time.time())}.{self.call_seq}"
 
     def next_message_id(self) -> int:
         return max((m["id"] for m in self.messages), default=500) + 1
@@ -106,7 +121,12 @@ def create_mock_app(
             "caller_name": caller_name,
             "mode": mode,
             "outcome": None,
-            "target": None,
+            "target": "",
+            "target_name": "",
+            "extension": "",
+            "status": "live",
+            "allowlisted": False,
+            "flags": [],
             "duration_s": None,
             "first_words_ms_avg": None,
             "recording": mode == "outside" and state.settings["record_calls"],
@@ -126,7 +146,8 @@ def create_mock_app(
         call.update(
             ended_at=ended.isoformat(timespec="seconds"),
             outcome=outcome,
-            target=target,
+            status="done",
+            **target_fields(outcome, target),
             duration_s=round((ended - started).total_seconds(), 1),
             first_words_ms_avg=round(sum(fw) / len(fw)) if fw else None,
         )
@@ -136,7 +157,7 @@ def create_mock_app(
                 "id": state.next_message_id(),
                 "call_id": call["id"],
                 "created_at": call["ended_at"],
-                "for_person": target,
+                "for_person": call["target"],
                 "caller_name": caller_name or "Unknown caller",
                 "callback_number": caller if mode == "outside" else None,
                 "message": message,
@@ -161,6 +182,12 @@ def create_mock_app(
                 await task
 
     app = FastAPI(title="Mock NEC AI attendant engine", lifespan=lifespan, docs_url=None, redoc_url=None)
+
+    @app.exception_handler(HTTPException)
+    async def _error(_request: Request, exc: HTTPException):
+        # The real engine answers errors as {"error": "..."}.
+        return JSONResponse({"error": str(exc.detail)}, status_code=exc.status_code)
+
     app.state.mock = state
     app.state.simulate_call = simulate_call
 
@@ -182,7 +209,7 @@ def create_mock_app(
 
     @app.get("/api/status")
     async def status():
-        active = sum(1 for c in state.calls[:5] if not c.get("ended_at"))
+        active = sum(1 for c in state.calls[:5] if c.get("status") == "live")
         last = next((c["started_at"] for c in state.calls), None)
         return {
             "version": "0.1.0-mock",
@@ -191,21 +218,25 @@ def create_mock_app(
             "active_calls": active,
             "models": {
                 "stt": "faster-whisper small.en (int8)",
-                "tts": f"piper {state.settings['voice']}",
+                "tts": f"kokoro {state.settings['voice']}",
                 "llm": "qwen2.5:7b-instruct-q4_K_M",
             },
             "last_call_at": last,
+            # Optional extras the dashboard shows when an engine sends them.
+            "disk": {
+                "recordings_count": sum(1 for c in state.calls if c.get("recording")),
+                "recordings_bytes": 48_000 * 60 * sum(1 for c in state.calls if c.get("recording")),
+                "free_bytes": 182_400_000_000,
+                "total_bytes": 250_000_000_000,
+            },
         }
 
     @app.get("/api/calls")
     async def calls(limit: int = Query(50, ge=1, le=500), before: str | None = None):
         rows = state.calls
         if before:
-            try:
-                b = int(before)
-            except ValueError as exc:
-                raise HTTPException(400, "bad before") from exc
-            rows = [c for c in rows if c["id"] < b]
+            index = next((i for i, c in enumerate(rows) if str(c["id"]) == before), None)
+            rows = [] if index is None else rows[index + 1 :]
         return [summary(c) for c in rows[:limit]]
 
     @app.get("/api/calls/{call_id}")
@@ -214,7 +245,7 @@ def create_mock_app(
         return {**summary(c), "turns": copy.deepcopy(c["turns"])}
 
     @lru_cache(maxsize=64)
-    def wav_for(call_id: int, n_turns: int) -> bytes:
+    def wav_for(call_id: str, n_turns: int) -> bytes:
         c = find_call(str(call_id))
         return make_wav(c["turns"])
 
@@ -262,16 +293,81 @@ def create_mock_app(
 
     @app.put("/api/settings")
     async def put_settings(body: Annotated[dict, Body()]):
+        # The same checks as the real engine's check_settings(); nothing is saved if one fails.
+        changes = {}
         for key, value in body.items():
             kind = SETTINGS_KEYS.get(key)
             if kind is None:
-                raise HTTPException(400, f"unknown setting {key}")
-            if kind is float and isinstance(value, int) and not isinstance(value, bool):
-                value = float(value)
-            if not isinstance(value, kind) or (kind is int and isinstance(value, bool)):
-                raise HTTPException(400, f"{key} must be {kind.__name__}")
-            state.settings[key] = value
+                raise HTTPException(400, f"unknown setting {key!r}")
+            if kind == "voice":
+                if not isinstance(value, str) or not re.fullmatch(r"[a-z]{2}_[a-z0-9]{1,20}", value):
+                    raise HTTPException(400, f"{key} must be a voice name such as af_heart")
+            elif kind == "time":
+                if not isinstance(value, str) or not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", value):
+                    raise HTTPException(400, f"{key} must be a time such as 22:00")
+            elif kind is bool:
+                if not isinstance(value, bool):
+                    raise HTTPException(400, f"{key} must be true or false")
+            else:
+                if isinstance(value, bool) or not isinstance(value, (int, float)):
+                    raise HTTPException(400, f"{key} must be a number")
+                value = kind(value)
+                low, high = LIMITS[key]
+                if not low <= value <= high:
+                    raise HTTPException(400, f"{key} must be between {low} and {high}")
+            changes[key] = value
+        state.settings.update(changes)
         return state.settings
+
+    @app.get("/api/v1/updates")
+    async def get_updates():
+        """The last update check. Like the real engine, it contacts nothing."""
+        return state.updates
+
+    @app.post("/api/v1/updates/check")
+    async def check_updates(body: Annotated[dict | None, Body()] = None):
+        """The mock never goes online: it pretends a check found these (fictional) versions."""
+        version = (body or {}).get("dashboard_version")
+        if version is not None and not re.fullmatch(r"\d+(\.\d+){1,3}", str(version)):
+            raise HTTPException(400, "dashboard_version must be a version such as 1.2.3")
+        state.updates = {
+            "checked_at": datetime.now(TZ).isoformat(timespec="seconds"),
+            "ok": True,
+            "any_newer": True,
+            "components": [
+                {
+                    "name": "engine",
+                    "kind": "app",
+                    "source": "github:olliemaller/nec-ai-attendant",
+                    "installed": "0.1.0",
+                    "latest": "0.2.0",
+                    "newer": True,
+                    "error": None,
+                    "url": "https://github.com/olliemaller/nec-ai-attendant/releases",
+                },
+                {
+                    "name": "dashboard",
+                    "kind": "app",
+                    "source": "github:olliemaller/nec-ai-attendant-dashboard",
+                    "installed": version,
+                    "latest": version or "0.2.0",
+                    "newer": False,
+                    "error": None,
+                    "url": "https://github.com/olliemaller/nec-ai-attendant-dashboard/releases",
+                },
+                {
+                    "name": "whisper",
+                    "kind": "model",
+                    "source": "huggingface:example/whisper-model",
+                    "installed": "3f1c9a2b7d4e5f60718293a4b5c6d7e8f9a0b1c2",
+                    "latest": "3f1c9a2b7d4e5f60718293a4b5c6d7e8f9a0b1c2",
+                    "newer": False,
+                    "error": None,
+                    "url": "https://huggingface.co/example/whisper-model",
+                },
+            ],
+        }
+        return state.updates
 
     @app.get("/api/stats")
     async def stats(days: int = Query(30, ge=1, le=365)):

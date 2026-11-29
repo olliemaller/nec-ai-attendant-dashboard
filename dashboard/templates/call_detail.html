@@ -1,29 +1,35 @@
 {% extends "base.html" %}
-{% from "_macros.html" import turn_item, outcome_badge, mode_badge, caller_label, icon %}
-{% block title %}Call #{{ call.id }}{% endblock %}
+{% from "_macros.html" import turn_item, call_badge, mode_badge, caller_label, icon %}
+{% block title %}Call {{ call.started_at | datetime("%-d %b, %H:%M") }}{% endblock %}
 {% block content %}
-<nav class="crumbs" aria-label="Breadcrumb"><a href="/calls">Calls</a> <span aria-hidden="true">/</span> <span aria-current="page">#{{ call.id }}</span></nav>
+<nav class="crumbs" aria-label="Breadcrumb"><a href="/calls">Calls</a> <span aria-hidden="true">/</span> <span aria-current="page">{{ call.started_at | datetime("%-d %b %Y, %H:%M") }}</span></nav>
 <div class="page-head">
-  <div>
-    <h1>{{ caller_label(call) }}</h1>
+  <div class="min-w-0">
+    <h1 class="truncate-2">{{ caller_label(call) }}</h1>
     <p class="muted">
-      {% if call.caller_name %}{{ call.caller | phone }} · {% endif %}{{ call.started_at | datetime("%A %-d %B %Y, %H:%M") }}
+      {% if (call.contact or call.caller_name) and call.caller %}{{ call.caller | phone }} · {% endif %}{{ call.started_at | datetime("%A %-d %B %Y, %H:%M") }}
     </p>
+    {% if call.contact and call.caller_name and call.caller_name != call.contact %}
+    <p class="muted small">Said they were “<bdi>{{ call.caller_name }}</bdi>”.</p>
+    {% endif %}
   </div>
-  <div class="badges">{{ mode_badge(call.mode) }} {{ outcome_badge(call.outcome) }}</div>
+  <div class="badges">{{ mode_badge(call.mode) }} {{ call_badge(call) }}{% if call.flags %} <span class="badge badge--warn" title="The attendant's safeguards flagged this call">Flagged: {{ call.flags | join(", ") }}</span>{% endif %}</div>
 </div>
 
 <section class="tiles" aria-label="Call summary">
   <div class="tile"><div class="tile__label">Duration</div><div class="tile__value">{{ call.duration_s | duration }}</div></div>
   <div class="tile"><div class="tile__label">Spoken turns</div><div class="tile__value">{{ summary.turns }}</div></div>
-  <div class="tile"><div class="tile__label">Tool calls</div><div class="tile__value">{{ summary.tools }}</div></div>
   <div class="tile"><div class="tile__label">Avg first words</div><div class="tile__value">{{ (summary.avg_first_words or call.first_words_ms_avg) | ms }}</div></div>
-  {% if call.target %}<div class="tile"><div class="tile__label">{{ "Transferred to" if call.outcome == "transfer" else "For" }}</div><div class="tile__value tile__value--sm">{{ call.target }}</div></div>{% endif %}
+  <div class="tile"><div class="tile__label">Avg LLM / STT</div><div class="tile__value tile__value--sm">{{ summary.avg_llm | ms }} / {{ summary.avg_stt | ms }}</div></div>
+  {% if call.target %}<div class="tile"><div class="tile__label">{{ "Transferred to" if call.outcome == "transfer" else "For" }}</div><div class="tile__value tile__value--sm"><bdi>{{ call.target }}</bdi>{% if call.extension %} <span class="muted">ext {{ call.extension }}</span>{% endif %}</div></div>{% endif %}
 </section>
 
 <div class="grid grid--detail">
   <section class="card" aria-labelledby="transcript-title">
-    <div class="card__head"><h2 id="transcript-title">Transcript</h2></div>
+    <div class="card__head">
+      <h2 id="transcript-title">Transcript</h2>
+      {% if turns %}<a class="button button--small button--ghost" href="/calls/{{ call.id | urlencode }}/transcript.txt" download>{{ icon("file") }} Export text</a>{% endif %}
+    </div>
     {% if turns %}
     <ol class="transcript">
       {% for t in turns %}{{ turn_item(t) }}{% endfor %}
@@ -37,10 +43,12 @@
     <section class="card" aria-labelledby="recording-title">
       <div class="card__head"><h2 id="recording-title">Recording</h2></div>
       {% if call.recording %}
-      <audio class="player" controls preload="metadata" src="/calls/{{ call.id }}/recording">
-        <a href="/calls/{{ call.id }}/recording?download=1">Download the recording</a>
+      <audio class="player" controls preload="metadata" src="/calls/{{ call.id | urlencode }}/recording" aria-labelledby="recording-title">
+        <a href="/calls/{{ call.id | urlencode }}/recording?download=1">Download the recording</a>
       </audio>
-      <p><a class="button button--small" href="/calls/{{ call.id }}/recording?download=1" download>{{ icon("download") }} Download WAV</a></p>
+      <p><a class="button button--small" href="/calls/{{ call.id | urlencode }}/recording?download=1" download>{{ icon("download") }} Download WAV</a></p>
+      {% elif call.in_progress %}
+      <p class="muted">The recording is available once the call ends.</p>
       {% else %}
       <p class="muted">This call was not recorded.</p>
       {% endif %}
@@ -49,11 +57,11 @@
     <section class="card" aria-labelledby="msg-title">
       <div class="card__head"><h2 id="msg-title">Message taken</h2></div>
       {% for m in messages %}
-      <blockquote class="quote">{{ m.message }}</blockquote>
-      <p class="muted">For {{ m.for_person }}{% if m.callback_number %} · call back <a href="tel:{{ m.callback_number }}">{{ m.callback_number | phone }}</a>{% endif %}</p>
+      <blockquote class="quote" dir="auto">{{ m.message }}</blockquote>
+      <p class="muted">For <bdi>{{ m.for_person or "anyone" }}</bdi>{% if m.callback_number %} · call back {% if m.callback_number | tel %}<a href="tel:{{ m.callback_number | tel }}">{{ m.callback_number | phone }}</a>{% else %}<bdi>{{ m.callback_number }}</bdi>{% endif %}{% endif %}</p>
       <form method="post" action="/messages/{{ m.id }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-        <input type="hidden" name="back" value="/calls/{{ call.id }}">
+        <input type="hidden" name="back" value="/calls/{{ call.id | urlencode }}">
         {% if m.status == "new" %}
         <button class="button button--small button--primary" name="status" value="done" type="submit">{{ icon("check") }} Mark done</button>
         {% else %}
@@ -63,14 +71,58 @@
       {% endfor %}
     </section>
     {% endif %}
+    {% if dialable %}
+    <section class="card" aria-labelledby="caller-title">
+      <div class="card__head"><h2 id="caller-title">Caller</h2></div>
+      <div class="stack stack--sm">
+        <a class="button button--small" href="tel:{{ call.caller | tel }}">{{ icon("phone") }} Call {{ call.caller | phone }}</a>
+        <form method="post" action="/contacts" class="contact-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="action" value="save">
+          <input type="hidden" name="number" value="{{ call.caller }}">
+          <input type="hidden" name="back" value="/calls/{{ call.id | urlencode }}">
+          <label for="contact-name">{{ "Contact name" if call.contact else "Save as a contact" }}</label>
+          <div class="inline-form">
+            <input id="contact-name" name="name" type="text" maxlength="60" autocomplete="off" value="{{ call.contact or '' }}" placeholder="Name"{% if not contacts_writable %} disabled{% endif %} required>
+            <button class="button button--small" type="submit"{% if not contacts_writable %} disabled{% endif %}>{{ icon("user") }} Save</button>
+          </div>
+          {% if not contacts_writable %}<p class="field__help">Contacts are read-only: the dashboard has no data folder.</p>{% endif %}
+        </form>
+        <div class="badges">
+          {% if on_allow %}<span class="badge badge--good">On the allow list</span>{% endif %}
+          {% if on_block %}<span class="badge badge--warn">On the block list</span>{% endif %}
+        </div>
+        {% if not on_block %}
+        <form method="post" action="/lists/block" data-confirm="Block {{ call.caller | phone }}? The engine will refuse calls from this number.">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="action" value="add">
+          <input type="hidden" name="number" value="{{ call.caller }}">
+          <input type="hidden" name="back" value="/calls/{{ call.id | urlencode }}">
+          <button class="button button--small button--ghost" type="submit">{{ icon("block") }} Block this number</button>
+        </form>
+        {% endif %}
+        {% if not on_allow and not on_block %}
+        <form method="post" action="/lists/allow">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="action" value="add">
+          <input type="hidden" name="number" value="{{ call.caller }}">
+          <input type="hidden" name="back" value="/calls/{{ call.id | urlencode }}">
+          <button class="button button--small button--ghost" type="submit">{{ icon("shield") }} Add to the allow list</button>
+        </form>
+        {% endif %}
+      </div>
+    </section>
+    {% endif %}
     <section class="card" aria-labelledby="facts-title">
       <div class="card__head"><h2 id="facts-title">Details</h2></div>
       <dl class="kv">
-        <dt>Call ID</dt><dd>{{ call.id }}</dd>
+        <dt>Call ID</dt><dd class="mono">{{ call.id }}</dd>
         <dt>Started</dt><dd>{{ call.started_at | datetime("%-d %b %Y, %H:%M:%S") }}</dd>
-        <dt>Ended</dt><dd>{{ call.ended_at | datetime("%-d %b %Y, %H:%M:%S") }}</dd>
+        <dt>Ended</dt><dd>{{ call.ended_at | datetime("%-d %b %Y, %H:%M:%S") if call.ended_at else ("Still going" if call.in_progress else "—") }}</dd>
         <dt>Mode</dt><dd>{{ call.mode | mode_label }}</dd>
-        <dt>Outcome</dt><dd>{{ call.outcome | outcome_label }}</dd>
+        <dt>Outcome</dt><dd>{{ call.outcome | outcome_label if call.outcome else ("In progress" if call.in_progress else "Unfinished") }}</dd>
+        {% if call.extension %}<dt>Extension</dt><dd>{{ call.extension }}</dd>{% endif %}
+        <dt>Tool calls</dt><dd>{{ summary.tools }}</dd>
       </dl>
     </section>
   </aside>

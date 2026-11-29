@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 from typing import Any
 from urllib.parse import quote
 
@@ -29,13 +30,15 @@ class EngineClient:
     ):
         self.base_url = base_url.rstrip("/")
         self.token = token
+        self.timeout_s = timeout_s
         headers = {"Accept": "application/json"}
         if token:
             headers["Authorization"] = f"Bearer {token}"
         self._client = httpx.AsyncClient(
             base_url=self.base_url,
             headers=headers,
-            timeout=httpx.Timeout(timeout_s, read=max(timeout_s, 30.0)),
+            # JSON calls are small and local: a slow engine should fail fast rather than hang a page.
+            timeout=httpx.Timeout(timeout_s),
             transport=transport,
             follow_redirects=False,
         )
@@ -65,7 +68,10 @@ class EngineClient:
         if resp.status_code == 404:
             raise EngineError("Not found on the engine.", 404)
         if resp.status_code >= 400:
-            raise EngineError(f"The engine returned HTTP {resp.status_code}.", resp.status_code)
+            detail = ""
+            with contextlib.suppress(ValueError, AttributeError):
+                detail = str(resp.json().get("error") or "")[:200]
+            raise EngineError(detail or f"The engine returned HTTP {resp.status_code}.", resp.status_code)
         return resp
 
     async def _json(self, method: str, path: str, **kwargs) -> Any:
@@ -77,41 +83,67 @@ class EngineClient:
         except ValueError as exc:
             raise EngineError("The engine returned a response that is not JSON.") from exc
 
+    async def _shaped(self, kind: type, method: str, path: str, **kwargs) -> Any:
+        data = await self._json(method, path, **kwargs)
+        if data is None:
+            return kind()
+        if not isinstance(data, kind):
+            raise EngineError("The engine returned a response the dashboard did not expect.")
+        return data
+
     # --- API -------------------------------------------------------------------------
     async def status(self) -> dict:
-        return await self._json("GET", "/api/status")
+        return await self._shaped(dict, "GET", "/api/status")
 
     async def calls(self, limit: int = 50, before: str | int | None = None) -> list[dict]:
         params: dict[str, Any] = {"limit": limit}
         if before not in (None, ""):
             params["before"] = before
-        return await self._json("GET", "/api/calls", params=params) or []
+        return await self._shaped(list, "GET", "/api/calls", params=params)
 
     async def call(self, call_id: str | int) -> dict:
-        return await self._json("GET", f"/api/calls/{quote(str(call_id), safe='')}")
+        return await self._shaped(dict, "GET", f"/api/calls/{quote(str(call_id), safe='')}")
 
-    async def recording(self, call_id: str | int) -> bytes | None:
-        """Fetch a recording; ``None`` if the call has none."""
+    async def open_recording(
+        self, call_id: str | int, byte_range: str | None = None
+    ) -> httpx.Response | None:
+        """Start streaming a recording; ``None`` if the call has none. The caller must close it."""
         path = f"/api/calls/{quote(str(call_id), safe='')}/recording"
+        headers = {"Accept": "audio/wav"}
+        if byte_range:
+            headers["Range"] = byte_range
+        request = self._client.build_request(
+            "GET",
+            path,
+            headers=headers,
+            timeout=httpx.Timeout(self.timeout_s, read=max(self.timeout_s, 30.0)),
+        )
         try:
-            async with self._client.stream("GET", path) as resp:
-                if resp.status_code == 404:
-                    return None
-                if resp.status_code >= 400:
-                    raise EngineError(f"The engine returned HTTP {resp.status_code}.", resp.status_code)
-                chunks = []
-                total = 0
-                async for chunk in resp.aiter_bytes():
-                    total += len(chunk)
-                    if total > MAX_RECORDING_BYTES:
-                        raise EngineError("The recording is too large to serve.")
-                    chunks.append(chunk)
-                return b"".join(chunks)
+            resp = await self._client.send(request, stream=True)
+        except httpx.TimeoutException as exc:
+            raise EngineError("The engine did not respond in time.") from exc
         except httpx.HTTPError as exc:
             raise EngineError(f"Could not reach the engine at {self.base_url}.") from exc
+        if resp.status_code == 404:
+            await resp.aclose()
+            return None
+        if resp.status_code >= 400 and resp.status_code != 416:
+            await resp.aclose()
+            raise EngineError(f"The engine returned HTTP {resp.status_code}.", resp.status_code)
+        return resp
+
+    async def recording(self, call_id: str | int) -> bytes | None:
+        """Fetch a whole recording; ``None`` if the call has none."""
+        resp = await self.open_recording(call_id)
+        if resp is None:
+            return None
+        try:
+            return await read_capped(resp)
+        finally:
+            await resp.aclose()
 
     async def messages(self, status: str = "new") -> list[dict]:
-        return await self._json("GET", "/api/messages", params={"status": status}) or []
+        return await self._shaped(list, "GET", "/api/messages", params={"status": status})
 
     async def set_message_status(self, message_id: str | int, status: str) -> Any:
         return await self._json(
@@ -119,16 +151,62 @@ class EngineClient:
         )
 
     async def get_list(self, kind: str) -> list[str]:
-        return await self._json("GET", f"/api/lists/{kind}") or []
+        return await self._shaped(list, "GET", f"/api/lists/{kind}")
 
     async def put_list(self, kind: str, numbers: list[str]) -> Any:
         return await self._json("PUT", f"/api/lists/{kind}", json=numbers)
 
     async def settings(self) -> dict:
-        return await self._json("GET", "/api/settings")
+        return await self._shaped(dict, "GET", "/api/settings")
 
     async def update_settings(self, changes: dict) -> Any:
         return await self._json("PUT", "/api/settings", json=changes)
 
     async def stats(self, days: int = 30) -> dict:
-        return await self._json("GET", "/api/stats", params={"days": days})
+        return await self._shaped(dict, "GET", "/api/stats", params={"days": days})
+
+    # Updates: the engine is the only thing that ever contacts the internet, and only when asked.
+    async def _updates(self, method: str, body: dict | None = None) -> Any:
+        last: EngineError | None = None
+        for path in ("/api/v1/updates", "/api/updates"):
+            try:
+                if method == "POST":
+                    # The engine checks each source with a 6 s timeout; allow for all of them.
+                    return await self._json(method, path + "/check", json=body or {}, timeout=45.0)
+                return await self._json(method, path)
+            except EngineError as exc:
+                if exc.status not in (404, 405):
+                    raise
+                last = exc
+        raise UpdatesUnsupported() from last
+
+    async def updates(self) -> Any:
+        """The engine's last cached update check (contacts nothing)."""
+        return await self._updates("GET")
+
+    async def check_updates(self, dashboard_version: str | None = None) -> Any:
+        """Ask the engine to check for updates now (the one outside request, on demand)."""
+        return await self._updates(
+            "POST", {"dashboard_version": dashboard_version} if dashboard_version else {}
+        )
+
+
+class UpdatesUnsupported(EngineError):
+    def __init__(self):
+        super().__init__(
+            "Not supported by this engine version, or update checks are turned off on the engine.", 404
+        )
+
+
+async def read_capped(resp: httpx.Response) -> bytes:
+    chunks = []
+    total = 0
+    try:
+        async for chunk in resp.aiter_bytes():
+            total += len(chunk)
+            if total > MAX_RECORDING_BYTES:
+                raise EngineError("The recording is too large to serve.")
+            chunks.append(chunk)
+    except httpx.HTTPError as exc:
+        raise EngineError("The engine stopped sending the recording.") from exc
+    return b"".join(chunks)

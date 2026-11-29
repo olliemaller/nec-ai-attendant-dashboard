@@ -1,13 +1,65 @@
 {% extends "base.html" %}
 {% from "_macros.html" import icon %}
-{% block title %}Allow and block lists{% endblock %}
+{% block title %}Contacts and lists{% endblock %}
 {% block content %}
 <div class="page-head">
   <div>
-    <h1>Allow and block lists</h1>
-    <p class="muted">The engine checks callers against these lists before the attendant answers.</p>
+    <h1>Contacts and lists</h1>
+    <p class="muted">Names for the numbers that call, and the lists the engine checks before the attendant answers.</p>
   </div>
 </div>
+
+<section class="card" id="contacts" aria-labelledby="contacts-title">
+  <div class="card__head">
+    <div>
+      <h2 id="contacts-title">{{ icon("user") }} Contacts</h2>
+      <p class="muted">Shown instead of the name a caller gives, which can't be trusted.</p>
+    </div>
+    <span class="count count--lg">{{ people | length }}</span>
+  </div>
+  {% if errors.get("contacts") %}<div class="alert alert--error" role="alert">{{ errors["contacts"] }}</div>{% endif %}
+  {% if contacts_error %}<div class="alert alert--error" role="alert">{{ contacts_error }}</div>{% endif %}
+  {% if contacts_writable %}
+  <form method="post" action="/contacts" class="contact-add">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="action" value="save">
+    <div class="field">
+      <label for="contact-name">Name</label>
+      <input id="contact-name" name="name" type="text" maxlength="60" required autocomplete="off" value="{{ typed.name or '' }}" placeholder="Alex">
+    </div>
+    <div class="field">
+      <label for="contact-number">Number</label>
+      <input id="contact-number" name="number" type="tel" inputmode="tel" required autocomplete="off" value="{{ typed.number or '' }}" placeholder="0491 570 000">
+    </div>
+    <button class="button button--primary" type="submit">{{ icon("plus") }} Save contact</button>
+  </form>
+  {% else %}
+  <p class="alert alert--info">Contacts are read-only because the dashboard has no writable data folder. Set <code>server.data_dir</code> (or <code>StateDirectory=</code> in the systemd unit) to keep them.</p>
+  {% endif %}
+  {% if people %}
+  <ul class="list list--numbers">
+    {% for p in people %}
+    <li class="list__row">
+      <span class="list__main">
+        <strong><bdi>{{ p.name }}</bdi></strong>
+        <span class="muted mono">{{ p.number | phone }}{% if p.allow %} · <span class="text-good">allowed</span>{% endif %}{% if p.block %} · <span class="text-bad">blocked</span>{% endif %}</span>
+      </span>
+      {% if contacts_writable %}
+      <form method="post" action="/contacts" data-confirm="Remove {{ p.name }} from contacts?">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="action" value="remove">
+        <input type="hidden" name="number" value="{{ p.number }}">
+        <button class="button button--small button--ghost" type="submit" aria-label="Remove {{ p.name }}">{{ icon("x") }} Remove</button>
+      </form>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="muted list__empty">No contacts yet. Add one here, or from a call's page.</p>
+  {% endif %}
+</section>
+
 <div class="grid grid--two">
   {% for kind, title, blurb in [
     ("allow", "Allow list", "Known callers. The attendant treats these numbers as trusted."),
@@ -29,16 +81,19 @@
       <input id="{{ kind }}-number" name="number" type="tel" inputmode="tel" placeholder="0491 570 000" required autocomplete="off">
       <button class="button button--primary" type="submit">{{ icon("plus") }} Add</button>
     </form>
-    {% if lists[kind] %}
+    {% if rows[kind] %}
     <ul class="list list--numbers">
-      {% for n in lists[kind] %}
+      {% for row in rows[kind] %}
       <li class="list__row">
-        <span class="mono">{{ n | phone }}</span>
-        <form method="post" action="/lists/{{ kind }}" data-confirm="Remove {{ n | phone }} from the {{ title | lower }}?">
+        <span class="list__main">
+          {% if row.name %}<strong><bdi>{{ row.name }}</bdi></strong>{% endif %}
+          <span class="mono{% if row.name %} muted{% endif %}">{{ row.number | phone }}</span>
+        </span>
+        <form method="post" action="/lists/{{ kind }}" data-confirm="Remove {{ row.number | phone }} from the {{ title | lower }}?">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
           <input type="hidden" name="action" value="remove">
-          <input type="hidden" name="number" value="{{ n }}">
-          <button class="button button--small button--ghost" type="submit" aria-label="Remove {{ n | phone }}">{{ icon("x") }} Remove</button>
+          <input type="hidden" name="number" value="{{ row.number }}">
+          <button class="button button--small button--ghost" type="submit" aria-label="Remove {{ row.number | phone }}">{{ icon("x") }} Remove</button>
         </form>
       </li>
       {% endfor %}

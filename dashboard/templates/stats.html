@@ -11,13 +11,18 @@
   </nav>
 </div>
 
-<section class="tiles" aria-label="Totals and averages">
-  <div class="tile"><div class="tile__label">Calls</div><div class="tile__value">{{ totals.calls }}</div></div>
-  <div class="tile"><div class="tile__label">Messages</div><div class="tile__value">{{ totals.messages }}</div></div>
-  <div class="tile"><div class="tile__label">Transfers</div><div class="tile__value">{{ totals.transfers }}</div></div>
-  <div class="tile"><div class="tile__label">Avg first words</div><div class="tile__value">{{ data.avg_first_words_ms | ms }}</div></div>
+<section class="tiles" aria-label="Totals">
+  <div class="tile"><div class="tile__label">Calls answered</div><div class="tile__value">{{ totals.calls | number }}</div></div>
+  <div class="tile"><div class="tile__label">Transferred</div><div class="tile__value">{{ totals.transfers | number }}</div>
+    {% if totals.calls %}<div class="tile__note">{{ (100 * totals.transfers / totals.calls) | round | int }}% of calls</div>{% endif %}</div>
+  <div class="tile"><div class="tile__label">Messages taken</div><div class="tile__value">{{ totals.messages | number }}</div></div>
+  <div class="tile"><div class="tile__label">Average call</div><div class="tile__value">{{ avg_duration | duration }}</div></div>
+</section>
+<section class="tiles" aria-label="Average latencies">
+  <div class="tile"><div class="tile__label">Avg first words</div><div class="tile__value">{{ data.avg_first_words_ms | ms }}</div><div class="tile__note">Caller stops → attendant speaks</div></div>
   <div class="tile"><div class="tile__label">Avg speech-to-text</div><div class="tile__value">{{ data.avg_stt_ms | ms }}</div></div>
-  <div class="tile"><div class="tile__label">Avg language model</div><div class="tile__value">{{ data.avg_llm_ms | ms }}</div></div>
+  <div class="tile"><div class="tile__label">Avg language model</div><div class="tile__value">{{ data.avg_llm_ms | ms }}</div><div class="tile__note">Whole reply</div></div>
+  {% if data.avg_tts_ms is not none %}<div class="tile"><div class="tile__label">Avg text-to-speech</div><div class="tile__value">{{ data.avg_tts_ms | ms }}</div></div>{% endif %}
 </section>
 
 <div class="grid grid--two">
@@ -34,6 +39,46 @@
       </ul>
     </div>
     {{ outcomes_chart | safe }}
+  </section>
+  <section class="card" aria-labelledby="outcome-title">
+    <div class="card__head"><h2 id="outcome-title">How calls ended</h2></div>
+    {% if breakdown %}
+    <ul class="bars">
+      {% for b in breakdown %}
+      {% set pct = (100 * b.n / breakdown_total) if breakdown_total else 0 %}
+      <li class="bars__row">
+        <span class="bars__label">{{ b.label }}</span>
+        <svg class="bars__track" viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true"><rect class="bars__bg" width="100" height="8"/><rect class="bars__fill bars__fill--{{ b.key | outcome_tone }}" width="{{ pct | round(2) }}" height="8"/></svg>
+        <span class="bars__value">{{ b.n | number }} <span class="muted">({{ pct | round | int }}%)</span></span>
+      </li>
+      {% endfor %}
+    </ul>
+    {% if not complete %}<p class="muted small">Based on the {{ scanned | number }} most recent calls.</p>{% endif %}
+    {% else %}
+    <p class="muted">No calls in this period.</p>
+    {% endif %}
+  </section>
+  <section class="card" aria-labelledby="callers-title">
+    <div class="card__head"><h2 id="callers-title">Most frequent outside callers</h2></div>
+    {% if top_callers %}
+    <ol class="list">
+      {% for c in top_callers %}
+      <li><a class="list__row" href="/calls?{{ {'q': c.number} | urlencode }}">
+        <span class="list__main"><strong>{% if c.name %}<bdi>{{ c.name }}</bdi>{% else %}{{ c.number | phone }}{% endif %}</strong>{% if c.name %}<span class="muted">{{ c.number | phone }}</span>{% endif %}</span>
+        <span class="count">{{ c.calls }}</span>
+      </a></li>
+      {% endfor %}
+    </ol>
+    {% else %}
+    <p class="muted">No outside calls in this period.</p>
+    {% endif %}
+  </section>
+  <section class="card viz" aria-labelledby="hours-title">
+    <div class="card__head">
+      <h2 id="hours-title">Calls by time of day</h2>
+      {% if busiest is not none %}<span class="muted small">Busiest: {{ "%02d:00" | format(busiest) }}</span>{% endif %}
+    </div>
+    {{ hours_chart | safe }}
   </section>
 </div>
 

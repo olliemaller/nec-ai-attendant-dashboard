@@ -1,18 +1,33 @@
 {% extends "base.html" %}
-{% from "_macros.html" import outcome_badge, mode_badge, caller_label, icon %}
+{% from "_macros.html" import call_badge, caller_label, caller_sub, icon %}
 {% block title %}Calls{% endblock %}
 {% block content %}
 <div class="page-head">
   <div>
     <h1>Calls</h1>
-    <p class="muted">Showing {{ calls | length }} of the {{ total }} most recent calls{% if before %} before #{{ before }}{% endif %}.</p>
+    <p class="muted" id="calls-summary">
+      {% if filtering %}
+        {% if calls %}{{ calls | length }} match{{ "" if calls | length == 1 else "es" }}{% else %}No matches{% endif %}
+        in {{ scanned | number }} call{{ "" if scanned == 1 else "s" }} searched{% if before %}, older than the last page{% endif %}.
+      {% elif calls %}
+        Newest first{% if before %}, continuing from an earlier page{% endif %}.
+      {% elif before %}
+        No older calls.
+      {% else %}
+        No calls yet.
+      {% endif %}
+    </p>
   </div>
 </div>
 
-<form class="filters card" method="get" action="/calls" role="search" aria-label="Filter calls">
-  <div class="field">
+<form class="filters card" method="get" action="/calls" role="search" aria-label="Filter calls" data-autosubmit>
+  <div class="field filters__q">
     <label for="q">Caller</label>
-    <input id="q" name="q" type="search" value="{{ filters.q }}" placeholder="Name or number" autocomplete="off">
+    <input id="q" name="q" type="search" value="{{ filters.q }}" placeholder="Name or number" autocomplete="off" maxlength="64" enterkeyhint="search">
+  </div>
+  <div class="field">
+    <label for="day">Date</label>
+    <input id="day" name="day" type="date" value="{{ filters.day }}">
   </div>
   <div class="field">
     <label for="mode">Mode</label>
@@ -30,20 +45,21 @@
       {% for value, label in outcome_labels.items() %}
       <option value="{{ value }}"{% if filters.outcome == value %} selected{% endif %}>{{ label }}</option>
       {% endfor %}
+      <option value="unfinished"{% if filters.outcome == "unfinished" %} selected{% endif %}>Unfinished</option>
     </select>
   </div>
   <div class="field">
     <label for="min_s">Longer than</label>
     <select id="min_s" name="min_s">
       <option value="">Any length</option>
-      {% for s, label in [(15, "15 seconds"), (30, "30 seconds"), (60, "1 minute"), (120, "2 minutes")] %}
+      {% for s, label in [(15, "15 seconds"), (30, "30 seconds"), (60, "1 minute"), (120, "2 minutes"), (300, "5 minutes")] %}
       <option value="{{ s }}"{% if filters.min_s == s %} selected{% endif %}>{{ label }}</option>
       {% endfor %}
     </select>
   </div>
   <div class="filters__actions">
-    <button class="button button--primary" type="submit">Filter</button>
-    {% if filters.q or filters.mode or filters.outcome or filters.min_s %}<a class="button button--ghost" href="/calls">Clear</a>{% endif %}
+    <button class="button button--primary" type="submit">{{ icon("search") }} Search</button>
+    {% if filtering %}<a class="button button--ghost" href="/calls">Clear</a>{% endif %}
   </div>
 </form>
 
@@ -64,15 +80,17 @@
     <tbody>
       {% for c in calls %}
       <tr>
-        <td data-label="When"><a class="row-link" href="/calls/{{ c.id }}">{{ c.started_at | datetime }}</a></td>
+        <td data-label="When"><a class="row-link" href="/calls/{{ c.id | urlencode }}">{{ c.started_at | datetime }}</a></td>
         <td data-label="Caller">
-          <span class="stack-xs">
-            <strong>{{ caller_label(c) }}</strong>
-            {% if c.caller_name %}<span class="muted">{{ c.caller | phone }}</span>{% endif %}
+          <span class="stack-xs min-w-0">
+            <strong class="truncate">{{ caller_label(c) }}</strong>
+            {% set sub = caller_sub(c) %}{% if sub %}<span class="muted">{{ sub }}</span>{% endif %}
           </span>
         </td>
         <td data-label="Mode">{{ c.mode | mode_label }}</td>
-        <td data-label="Outcome">{{ outcome_badge(c.outcome) }}{% if c.target %} <span class="muted">→ {{ c.target }}</span>{% endif %}</td>
+        <td data-label="Outcome">
+          <span class="outcome-cell">{{ call_badge(c) }}{% if c.target %} <span class="muted truncate">→ <bdi>{{ c.target }}</bdi></span>{% endif %}{% if c.flags %} <span class="badge badge--warn" title="Safeguards: {{ c.flags | join(', ') }}">Flagged</span>{% endif %}</span>
+        </td>
         <td data-label="Duration" class="num">{{ c.duration_s | duration }}</td>
         <td data-label="First words" class="num">{{ c.first_words_ms_avg | ms }}</td>
         <td data-label="Recording">{% if c.recording %}<span title="Recorded">{{ icon("mic") }}<span class="visually-hidden">Recorded</span></span>{% endif %}</td>
@@ -83,12 +101,18 @@
   {% else %}
   <div class="empty">
     {{ icon("list", "icon icon--lg") }}
-    <p>No calls match these filters.</p>
+    {% if filtering %}
+    <p>No calls match these filters{% if older_url %} yet{% endif %}.</p>
+    {% elif before %}
+    <p>There are no older calls.</p>
+    {% else %}
+    <p>No calls yet. Once the attendant answers a call, it shows up here with its transcript.</p>
+    {% endif %}
   </div>
   {% endif %}
 </section>
 <nav class="pager" aria-label="Pagination">
-  {% if before %}<a class="button button--ghost" href="/calls">Newest</a>{% endif %}
-  {% if older_url %}<a class="button" href="{{ older_url }}">Older calls</a>{% endif %}
+  {% if before %}<a class="button button--ghost" href="{{ newest_url }}">Newest</a>{% endif %}
+  {% if older_url %}<a class="button" href="{{ older_url }}">{{ "Search older calls" if filtering else "Older calls" }}</a>{% endif %}
 </nav>
 {% endblock %}

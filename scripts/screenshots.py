@@ -75,6 +75,9 @@ def main() -> int:
                     href = page.get_attribute("table a.row-link", "href")
                     path = href or "/calls"
                 page.goto(args.url + path)
+                if path == "/health" and page.locator("text=Check for updates").count():
+                    page.click("text=Check for updates")  # the mock engine never goes online
+                    page.goto(args.url + "/health")
                 page.wait_for_load_state("networkidle")
                 page.screenshot(path=str(OUT / f"{name}.png"), full_page=name not in ("calls", "settings"))
             ctx.close()

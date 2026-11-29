@@ -12,8 +12,18 @@ from dashboard.engine import EngineClient
 from .conftest import TOKEN, login, page_csrf
 
 
-def test_token_is_never_sent_to_the_browser(authed):
-    for path in ("/live", "/calls", "/calls/1001", "/messages", "/lists", "/settings", "/stats", "/health"):
+def test_token_is_never_sent_to_the_browser(authed, mock_engine):
+    call_id = mock_engine.state.mock.calls[0]["id"]
+    for path in (
+        "/live",
+        "/calls",
+        f"/calls/{call_id}",
+        "/messages",
+        "/lists",
+        "/settings",
+        "/stats",
+        "/health",
+    ):
         resp = authed.get(path)
         assert resp.status_code == 200, path
         assert TOKEN not in resp.text, path
@@ -149,11 +159,13 @@ def test_settings_saved_to_engine(authed, mock_engine):
         "/settings",
         data={
             "csrf_token": token,
-            "voice": "en_GB-jenny_dioco-medium",
+            "voice": "bm_george",
             "barge_rms": "1200",
             "barge_echo_factor": "3.5",
             "max_call_seconds": "240",
             "record_calls": "on",
+            "after_hours_start": "21:30",
+            "after_hours_end": "06:45",
         },
         follow_redirects=False,
     )
@@ -161,11 +173,14 @@ def test_settings_saved_to_engine(authed, mock_engine):
     s = mock_engine.state.mock.settings
     assert s == {
         "answering_outside": False,  # unchecked box
-        "voice": "en_GB-jenny_dioco-medium",
+        "voice": "bm_george",
         "barge_rms": 1200,
         "barge_echo_factor": 3.5,
         "max_call_seconds": 240,
         "record_calls": True,
+        "after_hours_enabled": False,  # unchecked box
+        "after_hours_start": "21:30",
+        "after_hours_end": "06:45",
     }
     assert "Settings saved." in authed.get(resp.headers["location"]).text
 

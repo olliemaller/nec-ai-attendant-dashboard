@@ -8,6 +8,7 @@ bind = "127.0.0.1"
 port = 8098
 secret_key = "demo-only-secret-key-change-me-for-real-installs"
 timezone = "Australia/Melbourne"
+data_dir = "demo-data"
 
 [engine]
 url = "http://127.0.0.1:8099"

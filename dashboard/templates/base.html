@@ -13,7 +13,7 @@
   <script src="/static/app.js?v={{ version }}" defer></script>
   {% block head %}{% endblock %}
 </head>
-<body{% if session %} data-csrf="{{ csrf_token }}"{% endif %}>
+<body{% if session %} data-csrf="{{ csrf_token }}" class="has-nav"{% endif %}>
   <a class="skip-link" href="#main">Skip to content</a>
   {% if session %}
   <header class="topbar">
@@ -29,9 +29,10 @@
         <form method="post" action="/theme" class="theme-form">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
           {% set next_theme = {"auto": "light", "light": "dark", "dark": "auto"}[theme] %}
+          {% set theme_names = {"auto": "match the system", "light": "light", "dark": "dark"} %}
           <button class="icon-button" type="submit" name="theme" value="{{ next_theme }}"
                   data-theme-toggle data-current="{{ theme }}"
-                  aria-label="Colour theme: {{ theme }}. Switch to {{ next_theme }}">
+                  aria-label="Colour theme: {{ theme_names[theme] }}. Switch to {{ theme_names[next_theme] }}">
             <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#{{ {'auto': 'contrast', 'light': 'sun', 'dark': 'moon'}[theme] }}"/></svg>
           </button>
         </form>
@@ -46,7 +47,7 @@
         ("/live", "Live", "pulse"),
         ("/calls", "Calls", "list"),
         ("/messages", "Messages", "inbox"),
-        ("/lists", "Lists", "shield"),
+        ("/lists", "Contacts", "shield"),
         ("/settings", "Settings", "sliders"),
         ("/stats", "Stats", "chart"),
         ("/health", "Health", "heart"),
@@ -55,6 +56,7 @@
       <a href="{{ href }}" class="nav__link"{% if path == href or path.startswith(href ~ "/") %} aria-current="page"{% endif %}>
         <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#{{ icon }}"/></svg>
         <span>{{ label }}</span>
+        {% if href == "/messages" %}<span class="nav__badge" data-badge="messages" hidden></span>{% endif %}
       </a>
       {% endfor %}
     </nav>

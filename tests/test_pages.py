@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import re
+from datetime import datetime
+
+from dashboard.mock_engine.data import TZ
 
 
 def test_live(authed):
@@ -16,18 +19,27 @@ def test_live(authed):
 
 def test_live_shows_call_in_progress(authed, mock_engine):
     state = mock_engine.state.mock
-    call = dict(state.calls[0], id=99999, ended_at=None, outcome=None, caller_name="Riley")
+    started = datetime.now(TZ).isoformat(timespec="seconds")
+    call = dict(
+        state.calls[0],
+        id="1764999999.9",
+        started_at=started,
+        ended_at=None,
+        outcome=None,
+        status="live",
+        caller_name="Riley",
+    )
     state.calls.insert(0, call)
     resp = authed.get("/live")
     assert "In progress" in resp.text
-    assert 'data-call-id="99999"' in resp.text
+    assert 'data-call-id="1764999999.9"' in resp.text
     assert "Riley" in resp.text
 
 
 def test_calls_list_and_filters(authed):
     resp = authed.get("/calls")
     assert resp.status_code == 200
-    assert resp.text.count('class="row-link"') == 200  # one page
+    assert resp.text.count('class="row-link"') == 50  # one page
     assert "Older calls" in resp.text
     transfers = authed.get("/calls?outcome=transfer")
     assert "Message taken</span>" not in transfers.text
@@ -45,7 +57,7 @@ def test_calls_list_and_filters(authed):
 
 def test_calls_pagination(authed, mock_engine):
     first = authed.get("/calls")
-    older = re.search(r'href="(/calls\?before=\d+)"', first.text).group(1)
+    older = re.search(r'href="(/calls\?before=[\d.]+)"', first.text).group(1)
     second = authed.get(older)
     assert second.status_code == 200
     assert "Newest" in second.text
@@ -97,7 +109,8 @@ def test_settings(authed):
     resp = authed.get("/settings")
     assert resp.status_code == 200
     assert 'id="answering_outside"' in resp.text and "checked" in resp.text
-    assert 'value="en_GB-alba-medium"' in resp.text
+    assert 'value="bf_emma"' in resp.text
+    assert 'id="after_hours_start"' in resp.text and 'value="22:00"' in resp.text
     assert 'value="900"' in resp.text
     assert "calls may be recorded" in resp.text
 
@@ -105,7 +118,7 @@ def test_settings(authed):
 def test_stats(authed):
     resp = authed.get("/stats")
     assert resp.status_code == 200
-    assert resp.text.count('<svg class="chart"') == 2
+    assert resp.text.count('<svg class="chart"') == 3
     assert "Calls per day" in resp.text
     assert "Show the numbers as a table" in resp.text
     week = authed.get("/stats?days=7")
@@ -117,7 +130,7 @@ def test_health(authed):
     resp = authed.get("/health")
     assert resp.status_code == 200
     assert "Reachable" in resp.text
-    assert "faster-whisper" in resp.text and "qwen2.5" in resp.text and "piper" in resp.text
+    assert "faster-whisper" in resp.text and "qwen2.5" in resp.text and "kokoro" in resp.text
 
 
 def test_theme_cookie(authed):
