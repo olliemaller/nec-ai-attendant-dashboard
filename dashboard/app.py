@@ -79,7 +79,14 @@ NOTICES = {
     "logged-out": "You have been signed out.",
     "checked": "Checked for updates.",
     "expired": "Please sign in to continue.",
+    "enrol-armed": "Voice ID set-up is waiting for the call.",
+    "enrol-cancelled": "Voice ID set-up cancelled.",
+    "pin-saved": "PIN saved.",
+    "pin-removed": "PIN removed.",
+    "voice-forgotten": "Voice ID deleted.",
 }
+PIN_RE = re.compile(r"^\d{4,6}$")
+PERSON_RE = re.compile(r"^[^\x00-\x1f/\\]{1,60}$")
 # The engine's own rule for call ids (Asterisk UNIQUEIDs such as 1764999999.12).
 CALL_ID_RE = re.compile(r"^[0-9A-Za-z][0-9A-Za-z._-]{0,63}$")
 MESSAGE_ID_RE = re.compile(r"^\d{1,18}$")
@@ -866,6 +873,94 @@ def create_app(
                 return show({"_engine": f"The engine refused the change: {exc.message}"})
             log.info("settings changed: %s", ", ".join(sorted(diff)))
         return redirect("/settings?ok=saved")
+
+    # --- voice ID ----------------------------------------------------------------------
+    async def voice_state() -> dict | None:
+        """The engine's voice ID summary, or None when this engine has voice ID off or doesn't know it."""
+        try:
+            data = await engine.voice()
+        except EngineError as exc:
+            if exc.status == 404:
+                return None
+            raise
+        return model.voice(data)
+
+    def known_person(state: dict | None, name: str) -> str:
+        if state is None or not PERSON_RE.match(name or ""):
+            raise EngineError("Not found on the engine.", 404)
+        for p in state["people"]:
+            if p["person"] == name:
+                return name
+        raise EngineError("Not found on the engine.", 404)
+
+    @app.get("/voice", response_class=HTMLResponse)
+    async def voice_page(request: Request):
+        session = require_session(request)
+        state = await voice_state()
+        return render(request, "voice.html", session, v=state, errors={})
+
+    @app.get("/voice/state")
+    async def voice_json(request: Request):
+        require_session(request)
+        state = await voice_state()
+        return {"enabled": state is not None, "enrolment": state["enrolment"] if state else None}
+
+    @app.post("/voice/enrol")
+    async def voice_enrol(request: Request):
+        session, form = await require_csrf(request)
+        state = await voice_state()
+        person = known_person(state, str(form.get("person", "")))
+        try:
+            await engine.voice_enrol(person)
+        except EngineError as exc:
+            if exc.status != 400:
+                raise
+            return render(
+                request,
+                "voice.html",
+                session,
+                status_code=400,
+                v=state,
+                errors={"_": f"Couldn't start: {exc.message}"},
+            )
+        return redirect(with_notice("/voice", "enrol-armed"))
+
+    @app.post("/voice/cancel")
+    async def voice_cancel(request: Request):
+        await require_csrf(request)
+        await engine.voice_cancel()
+        return redirect(with_notice("/voice", "enrol-cancelled"))
+
+    @app.post("/voice/pin")
+    async def voice_pin(request: Request):
+        session, form = await require_csrf(request)
+        state = await voice_state()
+        person = known_person(state, str(form.get("person", "")))
+        if form.get("action") == "remove":
+            await engine.voice_pin(person, None)
+            return redirect(with_notice("/voice", "pin-removed"))
+        pin, again = str(form.get("pin", "")), str(form.get("pin_again", ""))
+        error = ""
+        if not PIN_RE.match(pin):
+            error = "A PIN is 4 to 6 digits."
+        elif pin != again:
+            error = "The two PINs don't match."
+        elif len(set(pin)) == 1 or pin in "0123456789" or pin in "9876543210":
+            error = "Pick a PIN that isn't all one digit or a run like 1234."
+        if error:
+            return render(request, "voice.html", session, status_code=400, v=state, errors={person: error})
+        await engine.voice_pin(person, pin)
+        log.info("voice ID: PIN set for %s", person)
+        return redirect(with_notice("/voice", "pin-saved"))
+
+    @app.post("/voice/forget")
+    async def voice_forget(request: Request):
+        _session, form = await require_csrf(request)
+        state = await voice_state()
+        person = known_person(state, str(form.get("person", "")))
+        await engine.voice_forget(person)
+        log.info("voice ID: deleted for %s", person)
+        return redirect(with_notice("/voice", "voice-forgotten"))
 
     # --- stats -----------------------------------------------------------------------
     @app.get("/stats", response_class=HTMLResponse)

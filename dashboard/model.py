@@ -293,3 +293,67 @@ def updates(raw: Any) -> dict[str, Any]:
         "components": components,
         "error": text(raw.get("error"), 200),
     }
+
+
+ENROL_STATES = ("waiting", "in_call", "done", "failed", "expired")
+CHECK_KINDS = ("voice", "pin", "enrol")
+
+
+def voice(raw: Any) -> dict[str, Any]:
+    """The engine's voice ID summary: who is enrolled, any enrolment in progress, recent checks."""
+    raw = raw if isinstance(raw, dict) else {}
+    people = []
+    for p in raw.get("people") or []:
+        if not isinstance(p, dict) or not text(p.get("person"), 60):
+            continue
+        people.append(
+            {
+                "person": text(p.get("person"), 60),
+                "extension": text(p.get("extension"), 10),
+                "enrolled": bool(p.get("enrolled")),
+                "enrolled_at": text(p.get("enrolled_at"), 40),
+                "samples": integer(p.get("samples")),
+                "consistency": number(p.get("consistency")),
+                "pin_set": bool(p.get("pin_set")),
+                "locked": bool(p.get("locked")),
+            }
+        )
+    enrolment = None
+    e = raw.get("enrolment")
+    if isinstance(e, dict) and text(e.get("person"), 60):
+        state = e.get("state") if e.get("state") in ENROL_STATES else "waiting"
+        total = max(1, integer(e.get("total"), 6))
+        enrolment = {
+            "person": text(e.get("person"), 60),
+            "extension": text(e.get("extension"), 10),
+            "dial": text(e.get("dial"), 10) or "900",
+            "state": state,
+            "done": min(max(integer(e.get("done")), 0), total),
+            "total": total,
+            "expires_at": text(e.get("expires_at"), 40),
+        }
+    checks = []
+    for c in raw.get("checks") or []:
+        if not isinstance(c, dict) or c.get("kind") not in CHECK_KINDS:
+            continue
+        checks.append(
+            {
+                "time": text(c.get("time"), 40),
+                "person": text(c.get("person"), 60),
+                "kind": c["kind"],
+                "score": number(c.get("score")),
+                "passed": bool(c.get("passed")),
+                "detail": text(c.get("detail"), 200),
+                "call_id": text(c.get("call_id"), 64),
+            }
+        )
+    return {
+        "model": text(raw.get("model"), 120),
+        "model_ok": bool(raw.get("model_ok")),
+        "model_error": text(raw.get("model_error"), 300),
+        "threshold": number(raw.get("threshold")),
+        "dial": text(raw.get("dial"), 10) or "900",
+        "people": people,
+        "enrolment": enrolment,
+        "checks": checks,
+    }

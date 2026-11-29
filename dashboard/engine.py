@@ -190,6 +190,24 @@ class EngineClient:
             "POST", {"dashboard_version": dashboard_version} if dashboard_version else {}
         )
 
+    # Voice ID: the engine keeps the voiceprints and PINs; the dashboard only asks it to act.
+    async def voice(self) -> dict:
+        return await self._shaped(dict, "GET", "/api/v1/voice")
+
+    async def voice_enrol(self, person: str) -> Any:
+        return await self._json("POST", "/api/v1/voice/enrol", json={"person": person})
+
+    async def voice_cancel(self) -> Any:
+        return await self._json("DELETE", "/api/v1/voice/enrol")
+
+    async def voice_forget(self, person: str) -> Any:
+        return await self._json("DELETE", f"/api/v1/voice/people/{quote(person, safe='')}")
+
+    async def voice_pin(self, person: str, pin: str | None) -> Any:
+        return await self._json(
+            "PUT", f"/api/v1/voice/people/{quote(person, safe='')}/pin", json={"pin": pin}
+        )
+
 
 class UpdatesUnsupported(EngineError):
     def __init__(self):

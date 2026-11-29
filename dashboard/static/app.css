@@ -674,3 +674,22 @@ fieldset > .muted { margin: 0 0 var(--o-space-4); }
   .card, .tiles { box-shadow: none; break-inside: avoid; }
   .turn--attendant .bubble { background: none; color: inherit; border: 1px solid; }
 }
+
+/* ---- voice ID ---- */
+.badge--bad { background: var(--o-bad-soft); color: var(--o-bad); }
+.alert--good { background: var(--o-good-soft); color: var(--o-good); display: flex; gap: var(--o-space-2); align-items: center; }
+.meter { appearance: none; width: 100%; height: 0.5rem; border: 0; border-radius: 999px; background: var(--o-surface-2); overflow: hidden; margin: var(--o-space-3) 0 var(--o-space-1); }
+.meter::-webkit-progress-bar { background: var(--o-surface-2); border-radius: 999px; }
+.meter::-webkit-progress-value { background: var(--o-primary); border-radius: 999px; transition: width var(--o-dur-quick) var(--o-ease); }
+.meter::-moz-progress-bar { background: var(--o-primary); border-radius: 999px; }
+.enrol form { margin-top: var(--o-space-3); }
+.voice-person { flex-wrap: wrap; align-items: center; row-gap: var(--o-space-3); }
+.voice-person .badges { display: flex; flex-wrap: wrap; gap: var(--o-space-1); margin-top: var(--o-space-1); }
+.voice-person__actions { display: flex; gap: var(--o-space-2); flex-wrap: wrap; }
+.voice-person__actions form { margin: 0; }
+.voice-pin { flex-basis: 100%; }
+.voice-pin summary { cursor: pointer; font-weight: var(--o-weight-semibold); font-size: var(--o-text-sm); color: var(--o-text-2); }
+.voice-pin[open] summary { margin-bottom: var(--o-space-2); }
+.voice-pin .contact-add { margin: var(--o-space-3) 0 var(--o-space-2); }
+.steps { margin: 0; padding-left: 1.25rem; display: flex; flex-direction: column; gap: var(--o-space-2); color: var(--o-text-2); }
+.nowrap { white-space: nowrap; }

@@ -1,0 +1,157 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon %}
+{% block title %}Voice ID{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Voice ID</h1>
+    <p class="muted">So the attendant knows it's really you when you ring from your mobile.</p>
+  </div>
+</div>
+
+{% if errors.get("_") %}<div class="alert alert--error" role="alert">{{ errors["_"] }}</div>{% endif %}
+
+{% if v is none %}
+<section class="card">
+  <p class="alert alert--info">Voice ID is off on the engine, or this engine version doesn't have it yet. Update the engine, then come back here.</p>
+</section>
+{% else %}
+
+{% if not v.model_ok %}
+<div class="alert alert--error" role="alert">The voice ID model isn't installed on the engine{% if v.model_error %} ({{ v.model_error }}){% endif %}. Run the deploy again to install it.</div>
+{% endif %}
+
+{% set e = v.enrolment %}
+{% if e and e.state in ("waiting", "in_call") %}
+<section class="card enrol" id="enrolment" aria-labelledby="enrol-title" data-voice-poll>
+  <div class="card__head">
+    <div>
+      <h2 id="enrol-title">{{ icon("mic") }} <span>Setting up <bdi>{{ e.person }}</bdi></span></h2>
+      {% if e.state == "waiting" %}
+      <p class="muted">Pick up the phone on <strong>extension {{ e.extension }}</strong> and dial <strong class="mono">{{ e.dial }}</strong>. This waits until {{ e.expires_at | clock }}.</p>
+      {% else %}
+      <p class="muted">On the call now. Repeat each sentence the attendant says, in your normal voice.</p>
+      {% endif %}
+    </div>
+    <span class="pill pill--live"><span class="pill__dot"></span>{{ "Waiting for the call" if e.state == "waiting" else "On the call" }}</span>
+  </div>
+  <progress class="meter" max="{{ e.total }}" value="{{ e.done }}" aria-label="Sentences recorded" data-voice-meter>{{ e.done }} of {{ e.total }}</progress>
+  <p class="small muted"><span data-voice-done>{{ e.done }}</span> of {{ e.total }} sentences</p>
+  <form method="post" action="/voice/cancel">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button class="button button--ghost" type="submit">{{ icon("x") }} Cancel</button>
+  </form>
+</section>
+{% elif e and e.state == "done" %}
+<div class="alert alert--good" role="status">{{ icon("check") }} <span>Voice ID is set up for <bdi>{{ e.person }}</bdi>.</span></div>
+{% elif e and e.state == "failed" %}
+<div class="alert alert--error" role="alert">Voice ID set-up for <bdi>{{ e.person }}</bdi> didn't finish: not enough clear sentences. Try again somewhere quiet.</div>
+{% elif e and e.state == "expired" %}
+<div class="alert alert--info" role="status">The set-up for <bdi>{{ e.person }}</bdi> timed out before the call came in.</div>
+{% endif %}
+
+<section class="card" aria-labelledby="people-title">
+  <div class="card__head">
+    <div>
+      <h2 id="people-title">{{ icon("user") }} People</h2>
+      <p class="muted">Set up: press the button, then dial {{ v.dial }} from that person's own phone and repeat six sentences. Only a voiceprint (a list of numbers) is kept, never the recording.</p>
+    </div>
+  </div>
+  {% if v.people %}
+  <ul class="list voice-people">
+    {% for p in v.people %}
+    <li class="list__row voice-person">
+      <span class="list__main">
+        <strong><bdi>{{ p.person }}</bdi></strong>
+        <span class="muted small">Extension {{ p.extension }}</span>
+        <span class="badges">
+          {% if p.enrolled %}<span class="badge badge--good">Voice set up {{ p.enrolled_at | datetime("%-d %b %Y") }}</span>{% else %}<span class="badge badge--neutral">No voice ID</span>{% endif %}
+          {% if p.pin_set %}<span class="badge badge--good">PIN set</span>{% else %}<span class="badge badge--neutral">No PIN</span>{% endif %}
+          {% if p.locked %}<span class="badge badge--bad" title="Too many failed checks in the last hour">Locked for now</span>{% endif %}
+        </span>
+      </span>
+      <span class="voice-person__actions">
+        <form method="post" action="/voice/enrol">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="person" value="{{ p.person }}">
+          <button class="button{% if not p.enrolled %} button--primary{% endif %}" type="submit"{% if not v.model_ok or (e and e.state in ("waiting", "in_call")) %} disabled{% endif %}>{{ icon("mic") }} {{ "Redo voice" if p.enrolled else "Set up voice" }}</button>
+        </form>
+        {% if p.enrolled or p.pin_set %}
+        <form method="post" action="/voice/forget" data-confirm="Delete {{ p.person }}'s voice ID and PIN?">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="person" value="{{ p.person }}">
+          <button class="button button--ghost" type="submit">{{ icon("x") }} Delete</button>
+        </form>
+        {% endif %}
+      </span>
+      <details class="voice-pin"{% if errors.get(p.person) %} open{% endif %}>
+        <summary>{{ "Change PIN" if p.pin_set else "Set a PIN" }}</summary>
+        <p class="field__help">Needed to control the house when calling from outside. Type it on the keypad (best: calls are recorded) or say it.</p>
+        {% if errors.get(p.person) %}<p class="field__error" role="alert">{{ errors[p.person] }}</p>{% endif %}
+        <form method="post" action="/voice/pin" class="contact-add">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="person" value="{{ p.person }}">
+          <div class="field">
+            <label for="pin-{{ loop.index }}">New PIN</label>
+            <input id="pin-{{ loop.index }}" name="pin" type="password" inputmode="numeric" pattern="[0-9]{4,6}" minlength="4" maxlength="6" autocomplete="new-password" required>
+          </div>
+          <div class="field">
+            <label for="pin2-{{ loop.index }}">Again</label>
+            <input id="pin2-{{ loop.index }}" name="pin_again" type="password" inputmode="numeric" pattern="[0-9]{4,6}" minlength="4" maxlength="6" autocomplete="new-password" required>
+          </div>
+          <button class="button button--primary" type="submit">{{ icon("check") }} Save PIN</button>
+        </form>
+        {% if p.pin_set %}
+        <form method="post" action="/voice/pin">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="person" value="{{ p.person }}">
+          <input type="hidden" name="action" value="remove">
+          <button class="button button--small button--ghost" type="submit">Remove PIN</button>
+        </form>
+        {% endif %}
+      </details>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="muted list__empty">Nobody in the phone directory yet: people are the directory entries that aren't rooms.</p>
+  {% endif %}
+</section>
+
+<div class="grid grid--two">
+  <section class="card" aria-labelledby="how-title">
+    <div class="card__head"><h2 id="how-title">{{ icon("shield") }} How a check works</h2></div>
+    <ol class="steps">
+      <li>You ring and say who you are. The attendant asks you to repeat a few random words, different every time, so a recording of you won't work.</li>
+      <li>Your voice must match your voiceprint (score {{ "%.2f" | format(v.threshold) if v.threshold is not none else "—" }} or more) and the words must be right.</li>
+      <li>Then it can read your messages. For anything in the house it also asks for your PIN.</li>
+      <li>Locks, alarms, garage and gates stay off limits on the phone, whoever calls. Three failed checks in an hour stop checks for that person until the hour is up.</li>
+    </ol>
+  </section>
+  <section class="card" aria-labelledby="checks-title">
+    <div class="card__head"><h2 id="checks-title">{{ icon("list") }} Recent checks</h2></div>
+    {% if v.checks %}
+    <div class="table-scroll">
+      <table class="table">
+        <thead><tr><th scope="col">When</th><th scope="col">Who</th><th scope="col">Check</th><th scope="col" class="num">Score</th><th scope="col">Result</th></tr></thead>
+        <tbody>
+          {% for c in v.checks %}
+          <tr>
+            <td>{{ c.time | datetime }}</td>
+            <td><bdi>{{ c.person }}</bdi></td>
+            <td class="nowrap">{{ {"voice": "Voice", "pin": "PIN", "enrol": "Set-up"}[c.kind] }}</td>
+            <td class="num mono">{{ "%.2f" | format(c.score) if c.score is not none else "—" }}</td>
+            <td>{% if c.passed %}<span class="badge badge--good">Passed</span>{% else %}<span class="badge badge--bad" title="{{ c.detail }}">Failed</span>{% endif %} <span class="muted small">{{ c.detail }}</span></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="muted list__empty">No checks yet.</p>
+    {% endif %}
+  </section>
+</div>
+<script src="/static/voice.js?v={{ version }}" defer></script>
+{% endif %}
+{% endblock %}

@@ -73,6 +73,36 @@ class MockState:
             "after_hours_end": "07:00",
         }
         self.updates: dict = {"checked_at": None, "ok": None, "any_newer": False, "components": []}
+        # Voice ID (fictional household): Alex is set up with a PIN; Sam and Jordan aren't yet.
+        now = datetime.now(TZ)
+        self.voice_people = {"Alex": "101", "Sam": "102", "Jordan": "103"}
+        self.voice = {
+            "Alex": {
+                "enrolled": True,
+                "enrolled_at": (now - timedelta(days=12)).isoformat(timespec="seconds"),
+                "samples": 6,
+                "consistency": 0.82,
+                "pin_set": True,
+            },
+        }
+        self.enrolment: dict | None = None
+        self.voice_checks = [
+            {
+                "time": (now - timedelta(hours=h)).isoformat(timespec="seconds"),
+                "call_id": None,
+                "person": "Alex",
+                "kind": k,
+                "score": sc,
+                "passed": ok,
+                "detail": d,
+            }
+            for h, k, sc, ok, d in (
+                (3, "pin", None, True, "ok"),
+                (3, "voice", 0.71, True, "ok"),
+                (30, "voice", 0.31, False, "voice didn't match"),
+                (290, "enrol", 0.82, True, "6 sentences"),
+            )
+        ]
         self.clients: set[WebSocket] = set()
 
     def next_call_id(self) -> str:
@@ -318,6 +348,98 @@ def create_mock_app(
             changes[key] = value
         state.settings.update(changes)
         return state.settings
+
+    # ---- voice ID ----
+    def voice_summary() -> dict:
+        e = state.enrolment
+        if e and e["state"] in ("waiting", "in_call"):
+            # The mock "call" arrives 5 s after the button press and reads a sentence every 3 s.
+            elapsed = time.monotonic() - e["armed"]
+            if elapsed > e["expires_in"]:
+                e["state"] = "expired"
+            elif elapsed > 5:
+                e["state"] = "in_call"
+                e["done"] = min(6, int((elapsed - 5) / 3))
+                if e["done"] == 6:
+                    e["state"] = "done"
+                    state.voice.setdefault(e["person"], {}).update(
+                        enrolled=True,
+                        enrolled_at=datetime.now(TZ).isoformat(timespec="seconds"),
+                        samples=6,
+                        consistency=0.79,
+                    )
+        people = []
+        for person, ext in state.voice_people.items():
+            row = state.voice.get(person, {})
+            people.append(
+                {
+                    "person": person,
+                    "extension": ext,
+                    "enrolled": bool(row.get("enrolled")),
+                    "enrolled_at": row.get("enrolled_at"),
+                    "samples": row.get("samples", 0),
+                    "consistency": row.get("consistency"),
+                    "pin_set": bool(row.get("pin_set")),
+                    "locked": False,
+                }
+            )
+        public = None if e is None else {k: v for k, v in e.items() if k not in ("armed", "expires_in")}
+        return {
+            "enabled": True,
+            "model": "3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx",
+            "model_ok": True,
+            "model_error": "",
+            "threshold": 0.5,
+            "dial": "900",
+            "people": people,
+            "enrolment": public,
+            "checks": state.voice_checks[:20],
+        }
+
+    def voice_person(name: str) -> str:
+        if name not in state.voice_people:
+            raise HTTPException(400, f"{name!r} isn't a person in the directory")
+        return name
+
+    @app.get("/api/v1/voice")
+    async def get_voice():
+        return voice_summary()
+
+    @app.post("/api/v1/voice/enrol")
+    async def voice_enrol(body: Annotated[dict, Body()]):
+        person = voice_person(str(body.get("person", "")))
+        state.enrolment = {
+            "person": person,
+            "extension": state.voice_people[person],
+            "dial": "900",
+            "state": "waiting",
+            "done": 0,
+            "total": 6,
+            "armed": time.monotonic(),
+            "expires_in": 180,
+            "expires_at": (datetime.now(TZ) + timedelta(minutes=3)).isoformat(timespec="seconds"),
+        }
+        return voice_summary()["enrolment"]
+
+    @app.delete("/api/v1/voice/enrol")
+    async def voice_cancel():
+        state.enrolment = None
+        return {"ok": True}
+
+    @app.delete("/api/v1/voice/people/{person}")
+    async def voice_forget(person: str):
+        if person not in state.voice_people:
+            raise HTTPException(404, "no such person")
+        return {"ok": state.voice.pop(person, None) is not None}
+
+    @app.put("/api/v1/voice/people/{person}/pin")
+    async def voice_pin(person: str, body: Annotated[dict, Body()]):
+        person = voice_person(person)
+        pin = body.get("pin")
+        if pin is not None and (not isinstance(pin, str) or not re.fullmatch(r"\d{4,6}", pin)):
+            raise HTTPException(400, "a PIN is 4 to 6 digits")
+        state.voice.setdefault(person, {})["pin_set"] = pin is not None
+        return {"ok": True}
 
     @app.get("/api/v1/updates")
     async def get_updates():

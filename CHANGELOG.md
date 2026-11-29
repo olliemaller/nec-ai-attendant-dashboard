@@ -4,6 +4,17 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.4.0] - 2026-11-29
+
+### Added
+
+- **Voice ID page** (`/voice`, in the menu). For each person in the phone directory: set up their
+  voice (press the button, then dial the attendant from their own house phone and repeat six
+  sentences, with live progress), set or remove a PIN (4 to 6 digits, typed twice, no 1111 or
+  1234), and delete their voice ID. Shows recent voice, PIN and set-up checks with their scores.
+  Needs an engine with voice ID (`/api/v1/voice`); with an older engine the page says it's off.
+- Mock engine: a fictional household with voice ID, and a simulated set-up call.
+
 ## [0.3.1] - 2026-11-29
 
 ### Changed
