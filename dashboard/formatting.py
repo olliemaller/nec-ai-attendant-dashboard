@@ -170,8 +170,17 @@ def filesize(value) -> str:
     return "—"
 
 
-VOICE_ACCENTS = {"a": "American", "b": "British", "e": "Spanish", "f": "French", "h": "Hindi",
-                 "i": "Italian", "j": "Japanese", "p": "Brazilian", "z": "Mandarin"}
+VOICE_ACCENTS = {
+    "a": "American",
+    "b": "British",
+    "e": "Spanish",
+    "f": "French",
+    "h": "Hindi",
+    "i": "Italian",
+    "j": "Japanese",
+    "p": "Brazilian",
+    "z": "Mandarin",
+}
 
 
 def voice_label(name) -> str:
