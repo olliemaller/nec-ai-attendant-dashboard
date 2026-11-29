@@ -4,6 +4,15 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.3.1] - 2026-11-29
+
+### Changed
+
+- New logos: the AI attendant icon (a handset and voice bars on the Oliver brand grid) in the
+  header, on the sign-in page and as the favicon, following light and dark mode; the "OM." mark
+  and lock-ups in `brand/logos/`, with usage notes in `brand/README.md`.
+- README banner in light and dark versions.
+
 ## [0.3.0] - 2026-11-29
 
 ### Added
