@@ -58,6 +58,9 @@ How the whole system fits together is written up in
   button.
 - Light and dark themes (follows your system, or choose one), a thumb-friendly tab bar on
   phones, keyboard and screen-reader friendly.
+- The black-and-white look comes from the shared Oliver brand tokens in [`brand/`](brand/):
+  one CSS file of colours, type, spacing and motion, with Inter self-hosted. Every text and
+  status colour meets WCAG AA (`python brand/check_contrast.py`).
 
 ### Everything stays on your network
 
@@ -257,6 +260,10 @@ python -m dashboard.mock_engine --interval 12 --turn-delay 0.8 &
 python -m dashboard --config config.demo.toml &
 python scripts/screenshots.py
 ```
+
+`python -m dashboard.mock_engine --stress` adds very long names and messages for checking
+layouts. The dashboard serves a copy of `brand/oliver-tokens.css` and `brand/fonts/` from
+`dashboard/static/`; change the brand copy first and copy it across (a test checks they match).
 
 ### Engine API used
 

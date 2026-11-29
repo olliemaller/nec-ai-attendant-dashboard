@@ -1,0 +1,184 @@
+/* Oliver brand tokens, v1.0
+   Monochrome: black and white with greys, crisp Inter type, generous space.
+   Colour carries meaning only: green = good, amber = needs a look, red = wrong.
+
+   Use: link this file before your own stylesheet and build on the --o-* properties.
+   Light and dark follow the system; <html data-theme="light|dark"> forces one.
+   The font is self-hosted: keep fonts/inter.woff2 next to this file (SIL OFL 1.1,
+   licence in fonts/inter-LICENSE.txt). */
+
+@font-face {
+  font-family: "Inter";
+  src: url("fonts/inter.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: light;
+
+  /* Colour: surfaces */
+  --o-bg: #ffffff;            /* page */
+  --o-surface: #ffffff;       /* cards, inputs */
+  --o-surface-2: #f4f4f5;     /* insets, quiet fills, caller bubbles */
+  --o-surface-3: #e9e9ec;     /* hover on insets */
+  --o-raised: #ffffff;        /* the selected segment, menus */
+  --o-line: #e4e4e7;          /* dividers and card edges */
+  --o-line-strong: #d4d4d8;   /* stronger dividers */
+  --o-control: #8e8e96;       /* edges of inputs and switches: 3:1 or better */
+
+  /* Colour: text */
+  --o-text: #0a0a0a;
+  --o-text-2: #52525b;        /* secondary text */
+  --o-text-3: #63636b;        /* captions, timestamps */
+
+  /* Colour: the one strong move. Primary buttons, attendant bubbles, the selected switch. */
+  --o-primary: #0a0a0a;
+  --o-on-primary: #ffffff;
+  --o-primary-hover: #2b2b2f;
+
+  /* Colour: status, for meaning only. -soft is its background. */
+  --o-good: #157a3a;
+  --o-good-soft: #e8f6ed;
+  --o-warn: #8a5300;
+  --o-warn-soft: #fdf1d8;
+  --o-bad: #c0262d;
+  --o-bad-soft: #fdecec;
+  --o-live: #d92d20;          /* the "on a call" dot only */
+
+  /* Charts */
+  --o-series-1: #0a0a0a;
+  --o-series-2: #8e8e96;
+  --o-grid: #ececef;
+
+  /* Type */
+  --o-font: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --o-mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+  --o-text-xs: 0.75rem;       /* 12 */
+  --o-text-sm: 0.8125rem;     /* 13 */
+  --o-text-md: 0.9375rem;     /* 15, body */
+  --o-text-lg: 1.0625rem;     /* 17, card titles */
+  --o-text-xl: 1.375rem;      /* 22 */
+  --o-text-2xl: 1.75rem;      /* 28, figures */
+  --o-text-3xl: 2.25rem;      /* 36, page titles */
+  --o-leading: 1.55;
+  --o-leading-tight: 1.15;
+  --o-tracking-tight: -0.025em;
+  --o-tracking-label: 0.1em;  /* uppercase mono labels */
+  --o-weight-regular: 400;
+  --o-weight-medium: 550;
+  --o-weight-semibold: 620;
+  --o-weight-bold: 720;
+
+  /* Space: a 4 px grid */
+  --o-space-1: 0.25rem;
+  --o-space-2: 0.5rem;
+  --o-space-3: 0.75rem;
+  --o-space-4: 1rem;
+  --o-space-5: 1.25rem;
+  --o-space-6: 1.5rem;
+  --o-space-8: 2rem;
+  --o-space-10: 2.5rem;
+  --o-space-12: 3rem;
+  --o-space-16: 4rem;
+  --o-content: 1200px;        /* widest content */
+  --o-measure: 68ch;          /* longest line of prose */
+
+  /* Shape */
+  --o-radius-xs: 6px;
+  --o-radius-sm: 10px;
+  --o-radius-md: 14px;
+  --o-radius-lg: 20px;
+  --o-radius-pill: 999px;
+
+  /* Depth: edges do the work; shadows only for things that float. */
+  --o-shadow-sm: 0 1px 2px rgb(0 0 0 / 5%);
+  --o-shadow-md: 0 4px 16px rgb(0 0 0 / 8%), 0 1px 3px rgb(0 0 0 / 6%);
+  --o-shadow-lg: 0 16px 40px rgb(0 0 0 / 14%), 0 2px 6px rgb(0 0 0 / 8%);
+  --o-blur: saturate(180%) blur(20px);
+
+  /* Motion: one springy curve, short durations. Zeroed for reduced motion below. */
+  --o-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --o-ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --o-dur-quick: 160ms;
+  --o-dur-move: 320ms;
+  --o-dur-enter: 600ms;
+
+  /* Focus */
+  --o-focus-width: 2px;
+  --o-focus-offset: 2px;
+  --o-focus-colour: var(--o-text);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) {
+    color-scheme: dark;
+    --o-bg: #000000;
+    --o-surface: #0e0e10;
+    --o-surface-2: #18181b;
+    --o-surface-3: #232327;
+    --o-raised: #27272b;
+    --o-line: #26262b;
+    --o-line-strong: #34343a;
+    --o-control: #6e6e78;
+    --o-text: #ffffff;
+    --o-text-2: #a1a1aa;
+    --o-text-3: #8e8e98;
+    --o-primary: #ffffff;
+    --o-on-primary: #000000;
+    --o-primary-hover: #e4e4e7;
+    --o-good: #4ade80;
+    --o-good-soft: #0d2617;
+    --o-warn: #fbbf24;
+    --o-warn-soft: #2b2008;
+    --o-bad: #ff8585;
+    --o-bad-soft: #341315;
+    --o-live: #ff5a4f;
+    --o-series-1: #ffffff;
+    --o-series-2: #8e8e98;
+    --o-grid: #1f1f23;
+    --o-shadow-sm: 0 1px 2px rgb(0 0 0 / 60%);
+    --o-shadow-md: 0 4px 16px rgb(0 0 0 / 60%), 0 0 0 1px rgb(255 255 255 / 4%);
+    --o-shadow-lg: 0 16px 40px rgb(0 0 0 / 70%), 0 0 0 1px rgb(255 255 255 / 6%);
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --o-bg: #000000;
+  --o-surface: #0e0e10;
+  --o-surface-2: #18181b;
+  --o-surface-3: #232327;
+  --o-raised: #27272b;
+  --o-line: #26262b;
+  --o-line-strong: #34343a;
+  --o-control: #6e6e78;
+  --o-text: #ffffff;
+  --o-text-2: #a1a1aa;
+  --o-text-3: #8e8e98;
+  --o-primary: #ffffff;
+  --o-on-primary: #000000;
+  --o-primary-hover: #e4e4e7;
+  --o-good: #4ade80;
+  --o-good-soft: #0d2617;
+  --o-warn: #fbbf24;
+  --o-warn-soft: #2b2008;
+  --o-bad: #ff8585;
+  --o-bad-soft: #341315;
+  --o-live: #ff5a4f;
+  --o-series-1: #ffffff;
+  --o-series-2: #8e8e98;
+  --o-grid: #1f1f23;
+  --o-shadow-sm: 0 1px 2px rgb(0 0 0 / 60%);
+  --o-shadow-md: 0 4px 16px rgb(0 0 0 / 60%), 0 0 0 1px rgb(255 255 255 / 4%);
+  --o-shadow-lg: 0 16px 40px rgb(0 0 0 / 70%), 0 0 0 1px rgb(255 255 255 / 6%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --o-dur-quick: 0ms;
+    --o-dur-move: 0ms;
+    --o-dur-enter: 0ms;
+  }
+}

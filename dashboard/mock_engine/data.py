@@ -35,6 +35,31 @@ MESSAGES = [
     "Happy to help with the move this weekend, ring me back.",
 ]
 
+# Worst-case data for visual tests (``--stress``): long names, a long unbroken word and
+# a long message, so layouts can be checked for overflow and truncation.
+STRESS_CALLERS = [
+    ("0491570420", "Bayside Plumbing, Gas Fitting and Emergency Hot Water Services Pty Ltd"),
+    ("0491570421", "Maximiliana Wolfeschlegelsteinhausenbergerdorff-Featherstonehaugh"),
+]
+STRESS_MESSAGES = [
+    "Hi, it's Jordan's piano teacher. Lessons are moving from Tuesdays to Thursdays from next "
+    "term, same time, and the studio has moved to the back entrance off the laneway because of "
+    "the building works. Could you also let me know whether the exam on the fourteenth still "
+    "suits, and bring the green theory book? Ring me back any time after four. Thanks so much!",
+    "Pleasecallbackaboutreferencenumber0491570999ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 thanks.",
+]
+
+
+def enable_stress() -> None:
+    """Add the worst-case callers and messages to the sample data (before ``generate``)."""
+    for caller in STRESS_CALLERS:
+        if caller not in OUTSIDE_CALLERS:
+            OUTSIDE_CALLERS.extend([caller] * 3)
+    for message in STRESS_MESSAGES:
+        if message not in MESSAGES:
+            MESSAGES.extend([message] * 3)
+
+
 OUTCOMES = ["transfer"] * 8 + ["message"] * 6 + ["caller_hung_up"] * 3 + ["hangup"] * 2 + ["fallback"]
 
 

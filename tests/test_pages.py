@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import re
+import subprocess
+import sys
 from datetime import datetime
+from pathlib import Path
 
 from dashboard.mock_engine.data import TZ
 
@@ -148,8 +151,34 @@ def test_static_assets(client):
         "/static/live.js",
         "/static/icons.svg",
         "/static/favicon.svg",
+        "/static/oliver-tokens.css",
+        "/static/fonts/inter.woff2",
     ):
         assert client.get(path).status_code == 200, path
+
+
+def test_brand_tokens_match_the_served_copy():
+    """The dashboard serves a copy of brand/oliver-tokens.css; the two must not drift."""
+    root = Path(__file__).resolve().parent.parent
+    assert (root / "brand" / "oliver-tokens.css").read_bytes() == (
+        root / "dashboard" / "static" / "oliver-tokens.css"
+    ).read_bytes()
+    assert (root / "brand" / "fonts" / "inter.woff2").read_bytes() == (
+        root / "dashboard" / "static" / "fonts" / "inter.woff2"
+    ).read_bytes()
+
+
+def test_brand_contrast():
+    root = Path(__file__).resolve().parent.parent
+    result = subprocess.run(
+        [sys.executable, str(root / "brand" / "check_contrast.py")], capture_output=True, text=True
+    )
+    assert result.returncode == 0, result.stdout
+
+
+def test_pages_load_the_brand_tokens_first(authed):
+    text = authed.get("/live").text
+    assert text.index("/static/oliver-tokens.css") < text.index("/static/app.css")
 
 
 def test_login_page(client):

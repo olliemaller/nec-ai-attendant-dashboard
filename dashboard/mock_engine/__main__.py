@@ -7,6 +7,7 @@ import argparse
 import uvicorn
 
 from . import create_mock_app
+from .data import enable_stress
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -25,7 +26,12 @@ def main(argv: list[str] | None = None) -> int:
         help="seconds between simulated live calls (0 to disable)",
     )
     parser.add_argument("--turn-delay", type=float, default=2.0, help="seconds between turns")
+    parser.add_argument(
+        "--stress", action="store_true", help="add very long names and messages, for visual tests"
+    )
     args = parser.parse_args(argv)
+    if args.stress:
+        enable_stress()
     print(f"Mock engine on http://{args.bind}:{args.port} (token: {args.token})")
     uvicorn.run(
         create_mock_app(args.token, args.seed, args.interval, args.turn_delay),
