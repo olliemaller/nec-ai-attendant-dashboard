@@ -1,0 +1,59 @@
+name: Release
+
+# Publishes a release whenever dashboard.__version__ changes on main: tag vX.Y.Z, notes from
+# CHANGELOG.md and the deployable tarball (the same files pve-deploy.sh installs) attached.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Work out the version
+        id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ver=$(sed -nE 's/^__version__ = "([^"]+)"/\1/p' dashboard/__init__.py)
+          [ -n "$ver" ] || { echo "no __version__ in dashboard/__init__.py" >&2; exit 1; }
+          echo "ver=$ver" >> "$GITHUB_OUTPUT"
+          if gh release view "v$ver" >/dev/null 2>&1; then
+            echo "v$ver is already released"; echo "todo=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "todo=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Build the tarball
+        if: steps.v.outputs.todo == 'true'
+        run: |
+          git archive HEAD dashboard requirements.txt LICENSE README.md config.example.toml \
+            | tar x -C "$RUNNER_TEMP"
+          (cd "$RUNNER_TEMP" && tar czf "$GITHUB_WORKSPACE/attendant-dashboard.tar.gz" \
+            dashboard requirements.txt LICENSE README.md config.example.toml)
+      - name: Release notes from CHANGELOG.md
+        if: steps.v.outputs.todo == 'true'
+        run: |
+          v="${{ steps.v.outputs.ver }}"
+          awk -v v="$v" 'index($0, "## [" v "]")==1 {f=1; next} /^## /{f=0} f' CHANGELOG.md > notes.md
+          [ -s notes.md ] || echo "See CHANGELOG.md." > notes.md
+      - name: Publish
+        if: steps.v.outputs.todo == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v="${{ steps.v.outputs.ver }}"
+          git push origin "$GITHUB_SHA:refs/tags/v$v" || git ls-remote --exit-code origin "refs/tags/v$v"
+          gh release create "v$v" attendant-dashboard.tar.gz --verify-tag --title "$v" \
+            --notes-file notes.md --latest
