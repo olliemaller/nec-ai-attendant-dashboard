@@ -118,9 +118,9 @@
     node.querySelector(".bubble p").textContent = turn.text || "";
     const meta = node.querySelector(".turn__meta");
     const parts = [[fmtOffset(turn.t_ms), ""]];
-    if (turn.stt_ms) parts.push([`STT ${fmtMs(turn.stt_ms)}`, "timing"]);
-    if (turn.llm_ms) parts.push([`LLM ${fmtMs(turn.llm_ms)}`, "timing"]);
-    if (turn.first_words_ms) parts.push([`First words ${fmtMs(turn.first_words_ms)}`, "timing timing--key"]);
+    if (turn.stt_ms) parts.push([`Heard in ${fmtMs(turn.stt_ms)}`, "timing"]);
+    if (turn.llm_ms) parts.push([`Whole reply ${fmtMs(turn.llm_ms)}`, "timing"]);
+    if (turn.first_words_ms) parts.push([`Answered in ${fmtMs(turn.first_words_ms)}`, "timing timing--key"]);
     parts.forEach(([text, cls]) => {
       const span = document.createElement("span");
       if (cls) span.className = cls;

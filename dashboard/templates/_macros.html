@@ -52,9 +52,9 @@
   <div class="bubble"><p dir="auto">{{ turn.text }}</p></div>
   <div class="turn__meta">
     <span>{{ turn.t_ms | offset }}</span>
-    {% if turn.stt_ms %}<span class="timing" title="Speech-to-text time">STT {{ turn.stt_ms | ms }}</span>{% endif %}
-    {% if turn.llm_ms %}<span class="timing" title="Language model time">LLM {{ turn.llm_ms | ms }}</span>{% endif %}
-    {% if turn.first_words_ms %}<span class="timing timing--key" title="Time until the caller heard the first words">First words {{ turn.first_words_ms | ms }}</span>{% endif %}
+    {% if turn.stt_ms %}<span class="timing" title="How long it took to understand the caller (speech-to-text)">Heard in {{ turn.stt_ms | ms }}</span>{% endif %}
+    {% if turn.llm_ms %}<span class="timing" title="How long the AI took to write the whole reply">Whole reply {{ turn.llm_ms | ms }}</span>{% endif %}
+    {% if turn.first_words_ms %}<span class="timing timing--key" title="How long the caller waited before the attendant started speaking">Answered in {{ turn.first_words_ms | ms }}</span>{% endif %}
   </div>
 </li>
 {% endif %}

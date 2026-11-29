@@ -69,6 +69,7 @@ def make_filters(tz: ZoneInfo) -> dict:
         "tel": tel,
         "number": number_filter,
         "filesize": filesize,
+        "voice_label": voice_label,
     }
 
 
@@ -167,3 +168,17 @@ def filesize(value) -> str:
             return f"{size:.0f} {unit}" if unit == "bytes" else f"{size:.1f} {unit}"
         size /= 1000
     return "—"
+
+
+VOICE_ACCENTS = {"a": "American", "b": "British", "e": "Spanish", "f": "French", "h": "Hindi",
+                 "i": "Italian", "j": "Japanese", "p": "Brazilian", "z": "Mandarin"}
+
+
+def voice_label(name) -> str:
+    """af_heart -> "Heart (American woman)". Unknown shapes are shown as they are."""
+    name = str(name or "")
+    if len(name) < 4 or name[2] != "_" or name[1] not in "fm":
+        return name
+    accent = VOICE_ACCENTS.get(name[0], name[0].upper())
+    who = "woman" if name[1] == "f" else "man"
+    return f"{name[3:].replace('_', ' ').title()} ({accent} {who})"

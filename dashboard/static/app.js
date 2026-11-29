@@ -124,4 +124,28 @@
   document.querySelectorAll("form[data-autosubmit] select, form[data-autosubmit] input[type=date]").forEach((el) => {
     el.addEventListener("change", () => el.form.requestSubmit ? el.form.requestSubmit() : el.form.submit());
   });
+
+  // Settings: show when there are unsaved changes, and hide the quiet-hours times while quiet hours are off.
+  const settingsForm = document.querySelector("[data-settings-form]");
+  if (settingsForm) {
+    const bar = settingsForm.querySelector("[data-settings-actions]");
+    const state = settingsForm.querySelector("[data-settings-state]");
+    const snapshot = () => new URLSearchParams(new FormData(settingsForm)).toString();
+    const initial = snapshot();
+    let dirty = false;
+    const refresh = () => {
+      dirty = snapshot() !== initial;
+      bar.classList.toggle("is-dirty", dirty);
+      state.textContent = dirty ? "Unsaved changes" : "All saved";
+      settingsForm.querySelectorAll("[data-depends-on]").forEach((el) => {
+        const sw = document.getElementById(el.dataset.dependsOn);
+        if (sw) el.hidden = !sw.checked;
+      });
+    };
+    settingsForm.addEventListener("input", refresh);
+    settingsForm.addEventListener("change", refresh);
+    settingsForm.addEventListener("submit", () => { dirty = false; });
+    window.addEventListener("beforeunload", (e) => { if (dirty) { e.preventDefault(); e.returnValue = ""; } });
+    refresh();
+  }
 })();

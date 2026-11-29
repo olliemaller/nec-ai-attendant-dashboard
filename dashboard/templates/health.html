@@ -50,7 +50,7 @@
     <div class="card__head"><h2 id="timing-title">Timings</h2><span class="muted small">{{ "Latest from the engine" if status and status.timings else "Averages over 7 days" }}</span></div>
     {% if status and status.timings %}
     <dl class="kv">
-      {% for key, label in [("stt_ms", "Speech-to-text"), ("llm_ms", "Language model"), ("tts_ms", "Text-to-speech"), ("first_words_ms", "First words")] %}
+      {% for key, label in [("first_words_ms", "Caller waits for a reply"), ("stt_ms", "Understanding the caller"), ("llm_ms", "Writing the whole reply"), ("tts_ms", "Turning text into speech")] %}
       {% if status.timings.get(key) is not none %}<dt>{{ label }}</dt><dd>{{ status.timings[key] | ms }}</dd>{% endif %}
       {% endfor %}
     </dl>

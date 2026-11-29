@@ -71,7 +71,7 @@ def test_call_detail(authed, mock_engine):
     text = resp.text
     assert "Transcript" in text
     assert 'class="chip"' in text and "take_message" in text  # tool chip
-    assert "First words" in text and "STT" in text and "LLM" in text
+    assert "Answered in" in text and "Heard in" in text and "Whole reply" in text
     assert f'src="/calls/{call["id"]}/recording"' in text
     assert "Download WAV" in text
     assert "Message taken" in text
@@ -100,7 +100,7 @@ def test_messages(authed, mock_engine):
 def test_lists(authed):
     resp = authed.get("/lists")
     assert resp.status_code == 200
-    assert "Allow list" in resp.text and "Block list" in resp.text
+    assert "Always put through" in resp.text and "Blocked" in resp.text
     assert "0491 570 313" in resp.text
     assert "Edit as text" in resp.text
 

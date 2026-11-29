@@ -3,142 +3,136 @@
 {% macro err(key) -%}
 {% if errors.get(key) %}<p class="field__error" id="{{ key }}-error">{{ errors[key] }}</p>{% endif %}
 {%- endmacro %}
+{% macro described(key, help_id) -%}
+aria-describedby="{{ help_id }}{% if errors.get(key) %} {{ key }}-error{% endif %}"{% if errors.get(key) %} aria-invalid="true"{% endif %}
+{%- endmacro %}
 {% block content %}
 <div class="page-head">
   <div>
     <h1>Settings</h1>
-    <p class="muted">Changes apply to the engine straight away.</p>
+    <p class="muted">How the attendant answers your phone. Nothing changes until you press Save.</p>
   </div>
 </div>
 {% if errors._engine %}<div class="alert alert--error" role="alert">{{ errors._engine }}</div>
 {% elif errors %}<div class="alert alert--error" role="alert">Please fix the highlighted fields.</div>{% endif %}
-<form method="post" action="/settings" class="settings">
+<form method="post" action="/settings" class="settings" data-settings-form>
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
 
   <fieldset class="card">
-    <legend>Answering</legend>
+    <legend>When the attendant answers</legend>
     <div class="switch-row">
       <div>
-        <label for="answering_outside" class="switch-row__label">Answer the outside line</label>
-        <p class="muted" id="answering-help">When off, outside calls ring the house phones as normal. Internal calls still reach the attendant.</p>
+        <label for="answering_outside" class="switch-row__label">Answer outside calls</label>
+        <p class="muted" id="answering-help">On: the attendant picks up every call from outside and puts people through or takes a message.
+          Off: outside calls ring the house phones like before. Calls from the house phones always reach the attendant.</p>
       </div>
       <input class="switch" type="checkbox" role="switch" id="answering_outside" name="answering_outside" aria-describedby="answering-help"{% if s.answering_outside %} checked{% endif %}>
     </div>
-    <div class="field">
-      <label for="max_call_seconds">Maximum call length (seconds)</label>
-      <input id="max_call_seconds" name="max_call_seconds" type="number" min="30" max="3600" step="1" inputmode="numeric"
-             value="{{ s.max_call_seconds }}" aria-describedby="max-help{% if errors.max_call_seconds %} max_call_seconds-error{% endif %}"{% if errors.max_call_seconds %} aria-invalid="true"{% endif %}>
-      <p class="field__help" id="max-help">The attendant wraps up politely and hangs up after this. 30 to 3600.</p>
-      {{ err("max_call_seconds") }}
-    </div>
-  </fieldset>
 
-  {% if "after_hours_enabled" in s %}
-  <fieldset class="card">
-    <legend>After hours</legend>
-    <div class="switch-row">
-      <div>
-        <label for="after_hours_enabled" class="switch-row__label">Messages only after hours</label>
-        <p class="muted" id="after-help">Between these times the attendant takes a message from outside callers instead of putting them through. Callers on the allow list still get through.</p>
+    {% if "after_hours_enabled" in s %}
+    <div class="settings__sub">
+      <div class="switch-row">
+        <div>
+          <label for="after_hours_enabled" class="switch-row__label">Quiet hours: take messages only</label>
+          <p class="muted" id="after-help">During these hours outside callers can leave a message but aren't put through to anyone.
+            Numbers marked <a href="/lists">Always put through</a> still ring.</p>
+        </div>
+        <input class="switch" type="checkbox" role="switch" id="after_hours_enabled" name="after_hours_enabled" aria-describedby="after-help"{% if s.after_hours_enabled %} checked{% endif %}>
       </div>
-      <input class="switch" type="checkbox" role="switch" id="after_hours_enabled" name="after_hours_enabled" aria-describedby="after-help"{% if s.after_hours_enabled %} checked{% endif %}>
-    </div>
-    <div class="field-row field-row--times">
-      <div class="field">
-        <label for="after_hours_start">From</label>
-        <input id="after_hours_start" name="after_hours_start" type="time" step="60" value="{{ s.after_hours_start or '' }}" required
-               aria-describedby="times-help{% if errors.after_hours_start %} after_hours_start-error{% endif %}"{% if errors.after_hours_start %} aria-invalid="true"{% endif %}>
-        {{ err("after_hours_start") }}
+      <div class="field-row field-row--times" data-depends-on="after_hours_enabled">
+        <div class="field">
+          <label for="after_hours_start">From</label>
+          <input id="after_hours_start" name="after_hours_start" type="time" step="60" value="{{ s.after_hours_start or '' }}" required {{ described("after_hours_start", "times-help") }}>
+          {{ err("after_hours_start") }}
+        </div>
+        <div class="field">
+          <label for="after_hours_end">Until</label>
+          <input id="after_hours_end" name="after_hours_end" type="time" step="60" value="{{ s.after_hours_end or '' }}" required {{ described("after_hours_end", "times-help") }}>
+          {{ err("after_hours_end") }}
+        </div>
       </div>
-      <div class="field">
-        <label for="after_hours_end">Until</label>
-        <input id="after_hours_end" name="after_hours_end" type="time" step="60" value="{{ s.after_hours_end or '' }}" required
-               aria-describedby="times-help{% if errors.after_hours_end %} after_hours_end-error{% endif %}"{% if errors.after_hours_end %} aria-invalid="true"{% endif %}>
-        {{ err("after_hours_end") }}
-      </div>
-    </div>
-    <p class="field__help" id="times-help">24-hour household time. A window such as 22:00 until 07:00 runs overnight.</p>
-  </fieldset>
-  {% endif %}
-
-  <fieldset class="card">
-    <legend>Voice</legend>
-    <div class="field">
-      <label for="voice">Text-to-speech voice</label>
-      <input id="voice" name="voice" type="text" list="voice-options" autocapitalize="none" maxlength="23" value="{{ s.voice }}" spellcheck="false" autocomplete="off"
-             aria-describedby="voice-help{% if errors.voice %} voice-error{% endif %}"{% if errors.voice %} aria-invalid="true"{% endif %}>
-      <datalist id="voice-options">{% for v in voices %}<option value="{{ v }}">{% endfor %}</datalist>
-      <p class="field__help" id="voice-help">A Kokoro voice name, such as bf_emma (British) or af_heart (American). The first letter is the accent, the second the voice's gender.</p>
-      {{ err("voice") }}
-    </div>
-  </fieldset>
-
-  <fieldset class="card">
-    <legend>Barge-in</legend>
-    <p class="muted">Barge-in lets a caller interrupt the attendant. Raise the level if line noise or echo cuts the attendant off.</p>
-    <div class="field-row">
-      <div class="field">
-        <label for="barge_rms">Speech level (RMS)</label>
-        <input id="barge_rms" name="barge_rms" type="number" min="0" max="32767" step="1" inputmode="numeric"
-               value="{{ s.barge_rms }}" aria-describedby="rms-help{% if errors.barge_rms %} barge_rms-error{% endif %}"{% if errors.barge_rms %} aria-invalid="true"{% endif %}>
-        <p class="field__help" id="rms-help">Caller audio louder than this counts as speech. 0 to 32767.</p>
-        {{ err("barge_rms") }}
-      </div>
-      <div class="field">
-        <label for="barge_echo_factor">Echo factor</label>
-        <input id="barge_echo_factor" name="barge_echo_factor" type="number" min="0" max="10" step="0.1" inputmode="decimal"
-               value="{{ s.barge_echo_factor }}" aria-describedby="echo-help{% if errors.barge_echo_factor %} barge_echo_factor-error{% endif %}"{% if errors.barge_echo_factor %} aria-invalid="true"{% endif %}>
-        <p class="field__help" id="echo-help">While the attendant speaks, the level must exceed this many times its own echo. 0 to 10.</p>
-        {{ err("barge_echo_factor") }}
-      </div>
-    </div>
-  </fieldset>
-
-  {% if "background_ratio" in s or "ask_name_prompt" in s %}
-  <fieldset class="card">
-    <legend>Caller handling</legend>
-    {% if "background_ratio" in s %}
-    <div class="field">
-      <label for="background_ratio">Background guard</label>
-      <input id="background_ratio" name="background_ratio" type="number" min="0" max="1" step="0.05" inputmode="decimal"
-             value="{{ s.background_ratio }}" aria-describedby="bg-help{% if errors.background_ratio %} background_ratio-error{% endif %}"{% if errors.background_ratio %} aria-invalid="true"{% endif %}>
-      <p class="field__help" id="bg-help">How much of what the attendant hears may be background sound (a TV, for example) before it ignores it. 0 to 1.</p>
-      {{ err("background_ratio") }}
+      <p class="field__help" id="times-help" data-depends-on="after_hours_enabled">For example 10:00 pm until 7:00 am runs overnight.</p>
     </div>
     {% endif %}
+  </fieldset>
+
+  <fieldset class="card">
+    <legend>How the attendant sounds</legend>
+    <div class="field">
+      <label for="voice">Voice</label>
+      <select id="voice" name="voice" {{ described("voice", "voice-help") }}>
+        {% for v in voices %}<option value="{{ v }}"{% if v == s.voice %} selected{% endif %}>{{ v | voice_label }}</option>{% endfor %}
+      </select>
+      <p class="field__help" id="voice-help">The next call uses the new voice.</p>
+      {{ err("voice") }}
+    </div>
     {% if s.ask_name_prompt is sameas true or s.ask_name_prompt is sameas false %}
     <div class="switch-row">
       <div>
-        <label for="ask_name_prompt" class="switch-row__label">Ask callers for their name</label>
-        <p class="muted" id="ask-help">The attendant asks who is calling before putting them through.</p>
+        <label for="ask_name_prompt" class="switch-row__label">Ask unknown callers their name</label>
+        <p class="muted" id="ask-help">Before putting someone through, the attendant asks who's calling so it can tell you.</p>
       </div>
       <input class="switch" type="checkbox" role="switch" id="ask_name_prompt" name="ask_name_prompt" aria-describedby="ask-help"{% if s.ask_name_prompt %} checked{% endif %}>
     </div>
     {% elif s.ask_name_prompt is string %}
     <div class="field">
-      <label for="ask_name_prompt">Question asking for the caller's name</label>
-      <textarea id="ask_name_prompt" name="ask_name_prompt" rows="2" maxlength="300" aria-describedby="ask-help{% if errors.ask_name_prompt %} ask_name_prompt-error{% endif %}">{{ s.ask_name_prompt }}</textarea>
-      <p class="field__help" id="ask-help">What the attendant says when it needs the caller's name.</p>
+      <label for="ask_name_prompt">What it says to ask for a name</label>
+      <textarea id="ask_name_prompt" name="ask_name_prompt" rows="2" maxlength="300" {{ described("ask_name_prompt", "ask-help") }}>{{ s.ask_name_prompt }}</textarea>
+      <p class="field__help" id="ask-help">Said before putting an unknown caller through.</p>
       {{ err("ask_name_prompt") }}
     </div>
     {% endif %}
   </fieldset>
-  {% endif %}
 
   <fieldset class="card">
     <legend>Recording</legend>
     <div class="switch-row">
       <div>
         <label for="record_calls" class="switch-row__label">Record calls</label>
-        <p class="muted" id="record-help">Adds a short "calls may be recorded" notice to the greeting. Check the call-recording laws in your state before turning this on.</p>
+        <p class="muted" id="record-help">Recordings appear on each call's page and are deleted after 90 days.
+          The greeting tells callers "calls may be recorded".</p>
       </div>
       <input class="switch" type="checkbox" role="switch" id="record_calls" name="record_calls" aria-describedby="record-help"{% if s.record_calls %} checked{% endif %}>
     </div>
   </fieldset>
 
-  <div class="settings__actions">
-    <button class="button button--primary" type="submit">Save settings</button>
-    <a class="button button--ghost" href="/settings">Discard changes</a>
+  {% set advanced_error = errors.get("max_call_seconds") or errors.get("barge_rms") or errors.get("barge_echo_factor") or errors.get("background_ratio") %}
+  <details class="card settings__advanced"{% if advanced_error %} open{% endif %}>
+    <summary><span>Fine-tuning</span> <span class="muted">Only change these if calls misbehave</span></summary>
+    <div class="field">
+      <label for="max_call_seconds">Longest call (seconds)</label>
+      <input id="max_call_seconds" name="max_call_seconds" type="number" min="30" max="3600" step="1" inputmode="numeric" value="{{ s.max_call_seconds }}" {{ described("max_call_seconds", "max-help") }}>
+      <p class="field__help" id="max-help">After this the attendant wraps up politely and hangs up. Normal: 300 (5 minutes).</p>
+      {{ err("max_call_seconds") }}
+    </div>
+    <div class="field-row">
+      <div class="field">
+        <label for="barge_rms">Interrupting: how loud a caller must be</label>
+        <input id="barge_rms" name="barge_rms" type="number" min="0" max="32767" step="1" inputmode="numeric" value="{{ s.barge_rms }}" {{ described("barge_rms", "rms-help") }}>
+        <p class="field__help" id="rms-help">Raise it if background noise makes the attendant stop mid-sentence. Normal: 900.</p>
+        {{ err("barge_rms") }}
+      </div>
+      <div class="field">
+        <label for="barge_echo_factor">Interrupting: echo allowance</label>
+        <input id="barge_echo_factor" name="barge_echo_factor" type="number" min="0" max="10" step="0.1" inputmode="decimal" value="{{ s.barge_echo_factor }}" {{ described("barge_echo_factor", "echo-help") }}>
+        <p class="field__help" id="echo-help">Raise it if the attendant cuts itself off when it hears its own voice. Normal: 2.5.</p>
+        {{ err("barge_echo_factor") }}
+      </div>
+    </div>
+    {% if "background_ratio" in s %}
+    <div class="field">
+      <label for="background_ratio">TV and background guard</label>
+      <input id="background_ratio" name="background_ratio" type="number" min="0" max="1" step="0.05" inputmode="decimal" value="{{ s.background_ratio }}" {{ described("background_ratio", "bg-help") }}>
+      <p class="field__help" id="bg-help">Lower it if the attendant replies to a TV or radio in the background; raise it if it ignores real callers. 0 to 1.</p>
+      {{ err("background_ratio") }}
+    </div>
+    {% endif %}
+  </details>
+
+  <div class="settings__actions" data-settings-actions>
+    <span class="settings__state muted" data-settings-state aria-live="polite">All saved</span>
+    <a class="button button--ghost" href="/settings">Discard</a>
+    <button class="button button--primary" type="submit">Save</button>
   </div>
 </form>
 {% endblock %}

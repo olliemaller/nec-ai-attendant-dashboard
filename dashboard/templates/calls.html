@@ -73,7 +73,7 @@
         <th scope="col">Mode</th>
         <th scope="col">Outcome</th>
         <th scope="col" class="num">Duration</th>
-        <th scope="col" class="num"><abbr title="Average time to the attendant's first words">First words</abbr></th>
+        <th scope="col" class="num"><abbr title="Average time the caller waited before the attendant started speaking">Answered in</abbr></th>
         <th scope="col"><span class="visually-hidden">Recording</span></th>
       </tr>
     </thead>
@@ -92,7 +92,7 @@
           <span class="outcome-cell">{{ call_badge(c) }}{% if c.target %} <span class="muted truncate">→ <bdi>{{ c.target }}</bdi></span>{% endif %}{% if c.flags %} <span class="badge badge--warn" title="Safeguards: {{ c.flags | join(', ') }}">Flagged</span>{% endif %}</span>
         </td>
         <td data-label="Duration" class="num">{{ c.duration_s | duration }}</td>
-        <td data-label="First words" class="num">{{ c.first_words_ms_avg | ms }}</td>
+        <td data-label="Answered in" class="num">{{ c.first_words_ms_avg | ms }}</td>
         <td data-label="Recording">{% if c.recording %}<span title="Recorded">{{ icon("mic") }}<span class="visually-hidden">Recorded</span></span>{% endif %}</td>
       </tr>
       {% endfor %}

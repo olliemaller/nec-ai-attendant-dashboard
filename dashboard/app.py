@@ -52,6 +52,8 @@ STATS_SCAN = 5000  # calls looked through for the stats breakdowns
 # Kokoro v1.0 voices (the engine's TTS). The engine accepts any name shaped like these.
 VOICE_SUGGESTIONS = (
     "af_heart",
+    "af_aoede",
+    "af_kore",
     "af_bella",
     "af_nicole",
     "af_sarah",

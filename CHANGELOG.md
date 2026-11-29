@@ -6,6 +6,18 @@ All notable changes to this project are documented here. The format follows
 
 ## [0.2.0] - 2026-11-29
 
+### Changed
+
+- Settings rewritten in plain English after a visual test: grouped as "When the attendant
+  answers" (with quiet hours), "How the attendant sounds" and "Recording"; the technical
+  numbers moved under a closed "Fine-tuning" section with normal values given. The voice is a
+  list with readable names ("Heart (American woman)"). A bar shows unsaved changes, and leaving
+  with unsaved changes asks first. The save bar no longer covers the voice help text.
+- Contacts: the allow and block lists are now "Always put through" and "Blocked", with what
+  each one does.
+- Call timings read "Answered in", "Heard in" and "Whole reply" instead of First words, STT
+  and LLM.
+
 ### Fixed
 
 - Live: the recent calls, the Last call tile and the active-call count now refresh when a call

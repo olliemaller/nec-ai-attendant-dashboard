@@ -20,7 +20,7 @@
   <div class="tile"><div class="tile__label">Duration</div><div class="tile__value">{{ call.duration_s | duration }}</div></div>
   <div class="tile"><div class="tile__label">Spoken turns</div><div class="tile__value">{{ summary.turns }}</div></div>
   <div class="tile"><div class="tile__label">Avg first words</div><div class="tile__value">{{ (summary.avg_first_words or call.first_words_ms_avg) | ms }}</div></div>
-  <div class="tile"><div class="tile__label">Avg LLM / STT</div><div class="tile__value tile__value--sm">{{ summary.avg_llm | ms }} / {{ summary.avg_stt | ms }}</div></div>
+  <div class="tile"><div class="tile__label">Avg reply / hearing time</div><div class="tile__value tile__value--sm">{{ summary.avg_llm | ms }} / {{ summary.avg_stt | ms }}</div></div>
   {% if call.target %}<div class="tile"><div class="tile__label">{{ "Transferred to" if call.outcome == "transfer" else "For" }}</div><div class="tile__value tile__value--sm"><bdi>{{ call.target }}</bdi>{% if call.extension %} <span class="muted">ext {{ call.extension }}</span>{% endif %}</div></div>{% endif %}
 </section>
 
@@ -89,7 +89,7 @@
           {% if not contacts_writable %}<p class="field__help">Contacts are read-only: the dashboard has no data folder.</p>{% endif %}
         </form>
         <div class="badges">
-          {% if on_allow %}<span class="badge badge--good">On the allow list</span>{% endif %}
+          {% if on_allow %}<span class="badge badge--good">Always put through</span>{% endif %}
           {% if on_block %}<span class="badge badge--warn">On the block list</span>{% endif %}
         </div>
         {% if not on_block %}
@@ -107,7 +107,7 @@
           <input type="hidden" name="action" value="add">
           <input type="hidden" name="number" value="{{ call.caller }}">
           <input type="hidden" name="back" value="/calls/{{ call.id | urlencode }}">
-          <button class="button button--small button--ghost" type="submit">{{ icon("shield") }} Add to the allow list</button>
+          <button class="button button--small button--ghost" type="submit">{{ icon("shield") }} Always put through</button>
         </form>
         {% endif %}
       </div>

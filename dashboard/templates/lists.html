@@ -1,11 +1,11 @@
 {% extends "base.html" %}
 {% from "_macros.html" import icon %}
-{% block title %}Contacts and lists{% endblock %}
+{% block title %}Contacts{% endblock %}
 {% block content %}
 <div class="page-head">
   <div>
-    <h1>Contacts and lists</h1>
-    <p class="muted">Names for the numbers that call, and the lists the engine checks before the attendant answers.</p>
+    <h1>Contacts</h1>
+    <p class="muted">Who's who, who always gets through, and who never does.</p>
   </div>
 </div>
 
@@ -13,7 +13,7 @@
   <div class="card__head">
     <div>
       <h2 id="contacts-title">{{ icon("user") }} Contacts</h2>
-      <p class="muted">Shown instead of the name a caller gives, which can't be trusted.</p>
+      <p class="muted">Give a number a name. The call list and messages then show this name instead of whatever the caller says.</p>
     </div>
     <span class="count count--lg">{{ people | length }}</span>
   </div>
@@ -62,8 +62,8 @@
 
 <div class="grid grid--two">
   {% for kind, title, blurb in [
-    ("allow", "Allow list", "Known callers. The attendant treats these numbers as trusted."),
-    ("block", "Block list", "Unwanted callers. The engine refuses these numbers."),
+    ("allow", "Always put through", "Family and friends. Put through even during quiet hours."),
+    ("block", "Blocked", "Nuisance callers. The attendant politely says it can't take the call and hangs up."),
   ] %}
   <section class="card" id="{{ kind }}" aria-labelledby="{{ kind }}-title">
     <div class="card__head">
