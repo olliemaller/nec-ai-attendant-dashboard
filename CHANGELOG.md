@@ -4,6 +4,38 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.3.0] - 2026-11-29
+
+### Added
+
+- The Oliver brand: `brand/oliver-tokens.css` (colours for light and dark, type scale, spacing,
+  radii, shadows, motion and focus ring as `--o-*` custom properties), Inter self-hosted under
+  the SIL Open Font License, a short guide in `brand/README.md`, and
+  `brand/check_contrast.py`, which checks every text and status colour against WCAG AA.
+- `python -m dashboard.mock_engine --stress` adds very long names and messages for checking
+  layouts.
+
+### Changed
+
+- A black-and-white redesign on the brand tokens, matching maller.com.au: one-row header with
+  text links, black (white in dark mode) primary buttons and switches, pill-shaped buttons,
+  hairline cards with no shadows, figures in a single divided strip with small mono labels.
+- Live and call pages: the attendant speaks in black bubbles, the caller in grey; "Answered
+  in" stands out in bold instead of blue; a call in progress shows a pulsing red dot.
+- Settings: section titles sit inside their cards, and the save bar floats with a shadow and
+  an amber dot while there are unsaved changes.
+- Stats: the two series are black and grey (dashed), with a matching legend.
+- Messages: new messages carry a black edge marker and the selected filter shows its count in
+  black.
+- Sign in: the app icon, a larger form and a quiet background light.
+- Colour is kept for meaning only: green, amber and red for status. Blue is gone.
+- Favicon and header mark use the app icon from maller.com.au.
+
+### Fixed
+
+- A transcript's system line ("Answered on the outside line.") and its time now sit on one
+  line instead of two.
+
 ## [0.2.0] - 2026-11-29
 
 ### Changed

@@ -9,7 +9,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from dashboard import model
+from dashboard import __version__, model
 from dashboard.app import create_app, parse_settings_form, safe_path
 from dashboard.contacts import Contacts, clean_name, number_key
 from dashboard.mock_engine.data import TZ
@@ -619,7 +619,7 @@ def test_update_check_happens_only_when_asked(authed, mock_engine):
     assert "An update is available." in page and "Speech-to-text model" in page
     assert "3f1c9a2b7d4e" in page and "3f1c9a2b7d4e5" not in page  # model hashes shortened
     # The dashboard told the engine its own version.
-    assert mock_engine.state.mock.updates["components"][1]["installed"] == "0.2.0"
+    assert mock_engine.state.mock.updates["components"][1]["installed"] == __version__
     link = 'href="https://github.com/olliemaller/nec-ai-attendant/releases"'
     assert f'{link} target="_blank" rel="noopener noreferrer"' in page
     assert authed.post("/updates/check", data={}).status_code == 403
