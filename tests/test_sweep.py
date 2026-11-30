@@ -753,3 +753,31 @@ def test_newer_engine_settings_when_present():
     engine = engine_app({("GET", "/api/settings"): current})
     page = client_for(engine).get("/settings").text
     assert 'id="background_ratio"' in page and "May I ask who&#39;s calling?" in page
+
+
+def test_installed_newer_than_the_release_reads_clearly():
+    updates = {
+        "checked_at": "2026-11-30T12:19:00+11:00",
+        "ok": True,
+        "any_newer": False,
+        "components": [
+            {
+                "name": "engine",
+                "kind": "app",
+                "source": "github:olliemaller/nec-ai-attendant",
+                "installed": "0.2.0",
+                "latest": "0.1.0",
+                "newer": False,
+                "url": "https://github.com/olliemaller/nec-ai-attendant/releases",
+                "error": None,
+            },
+        ],
+    }
+    client = client_for(
+        engine_app(
+            {("GET", "/api/status"): {"version": "0.2.0", "models": {}}, ("GET", "/api/v1/updates"): updates}
+        )
+    )
+    page = client.get("/health").text
+    assert "0.2.0 · latest release 0.1.0" in page and "Newer than the release" in page
+    assert "0.2.0 → 0.1.0" not in page

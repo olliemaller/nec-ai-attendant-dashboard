@@ -4,6 +4,13 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.4.2] - 2026-11-30
+
+### Fixed
+
+- Health → Updates: when the installed version is newer than the latest release, it now reads
+  "0.2.0 · latest release 0.1.0" with "Newer than the release", not an arrow back to the older one.
+
 ## [0.4.1] - 2026-11-29
 
 ### Changed

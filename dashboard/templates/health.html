@@ -106,10 +106,10 @@
       <li class="list__row">
         <span class="list__main">
           <strong>{{ {"engine": "Engine", "dashboard": "Dashboard", "whisper": "Speech-to-text model"}.get(c.name, c.name) }}</strong>
-          <span class="muted"><span class="{{ 'mono' if c.kind == 'model' else '' }}">{{ c.current or "unknown" }}{% if c.latest and c.latest != c.current %} → {{ c.latest }}{% endif %}</span>{% if c.error and "no releases" not in c.error %} · <span class="text-bad">{{ c.error }}</span>{% endif %}</span>
+          <span class="muted"><span class="{{ 'mono' if c.kind == 'model' else '' }}">{{ c.current or "unknown" }}{% if c.update_available and c.latest %} → {{ c.latest }}{% elif c.latest and c.latest != c.current %} · latest release {{ c.latest }}{% endif %}</span>{% if c.error and "no releases" not in c.error %} · <span class="text-bad">{{ c.error }}</span>{% endif %}</span>
         </span>
         <span class="badges">
-          {% if c.update_available %}<span class="badge badge--info">Update available</span>{% elif c.latest and not c.error %}<span class="badge badge--good">Up to date</span>{% elif c.error and "no releases" in c.error %}<span class="badge">Not released yet</span>{% elif c.error %}<span class="badge badge--warn">Couldn't check</span>{% endif %}
+          {% if c.update_available %}<span class="badge badge--info">Update available</span>{% elif c.latest and c.latest != c.current and c.kind != 'model' and not c.error %}<span class="badge badge--good">Newer than the release</span>{% elif c.latest and not c.error %}<span class="badge badge--good">Up to date</span>{% elif c.error and "no releases" in c.error %}<span class="badge">Not released yet</span>{% elif c.error %}<span class="badge badge--warn">Couldn't check</span>{% endif %}
           {% if c.url %}<a class="link-arrow" href="{{ c.url }}" target="_blank" rel="noopener noreferrer">Release notes {{ icon("external") }}<span class="visually-hidden"> (opens on the internet)</span></a>{% endif %}
         </span>
       </li>
