@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon %}
+{% block title %}AI and speech · Settings{% endblock %}
+{% macro err(key) -%}
+{% if errors.get(key) %}<p class="field__error" role="alert">{{ errors[key] }}</p>{% endif %}
+{%- endmacro %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Settings</h1>
+    <p class="muted">The AI model, speech recognition and the call log. Most changes apply to the next call.</p>
+  </div>
+</div>
+{% include "_settings_nav.html" %}
+{% if restart_needed %}
+<div class="alert alert--info restart-banner" role="status">
+  <span>{{ icon("refresh") }} The speech-to-text change takes effect after a restart (about 30 seconds; calls ring the house phones meanwhile).</span>
+  <form method="post" action="/engine/restart">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="back" value="/settings/ai">
+    <button class="button button--small button--primary" type="submit">Restart now</button>
+  </form>
+</div>
+{% endif %}
+{% if errors._engine %}<div class="alert alert--error" role="alert">{{ errors._engine }}</div>
+{% elif errors %}<div class="alert alert--error" role="alert">Please fix the highlighted fields.</div>{% endif %}
+<form method="post" action="/settings/ai" class="settings" data-settings-form>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <fieldset class="card">
+    <legend>Language model</legend>
+    <div class="field">
+      <label for="llm_url">Address</label>
+      <input id="llm_url" name="llm_url" maxlength="200" required class="mono" inputmode="url" value="{{ s.llm_url }}" aria-describedby="llm-help">
+      <p class="field__help" id="llm-help">An OpenAI-compatible server on your network, e.g. llama.cpp at http://127.0.0.1:8081/v1.</p>
+      {{ err("llm_url") }}
+    </div>
+    <div class="field-row">
+      <div class="field">
+        <label for="llm_model">Model name</label>
+        <input id="llm_model" name="llm_model" maxlength="80" required class="mono" value="{{ s.llm_model }}">
+        {{ err("llm_model") }}
+      </div>
+      <div class="field">
+        <label for="llm_slot">Slot</label>
+        <input id="llm_slot" name="llm_slot" type="number" min="-1" max="15" step="1" inputmode="numeric" value="{{ s.llm_slot }}" aria-describedby="slot-help">
+        <p class="field__help" id="slot-help">0 keeps the attendant's memory in llama's first slot. -1: any.</p>
+        {{ err("llm_slot") }}
+      </div>
+    </div>
+  </fieldset>
+  <fieldset class="card">
+    <legend>Speech</legend>
+    <div class="field">
+      <label for="whisper_model">Speech-to-text model</label>
+      <select id="whisper_model" name="whisper_model" aria-describedby="whisper-help">
+        {% for m in whisper_models %}<option value="{{ m }}"{% if m == s.whisper_model %} selected{% endif %}>{{ m }}{% if m == "large-v3-turbo" %} (recommended){% endif %}</option>{% endfor %}
+      </select>
+      <p class="field__help" id="whisper-help">Needs a restart. The model must already be downloaded on the engine: it never downloads during calls.</p>
+      {{ err("whisper_model") }}
+    </div>
+    <div class="field">
+      <label for="tts_speed">Speaking speed</label>
+      <input id="tts_speed" name="tts_speed" type="number" min="0.7" max="1.3" step="0.05" inputmode="decimal" value="{{ s.tts_speed }}" aria-describedby="speed-help">
+      <p class="field__help" id="speed-help">1 is normal; 0.95 is a little slower and clearer on the phone.</p>
+      {{ err("tts_speed") }}
+    </div>
+  </fieldset>
+  <fieldset class="card">
+    <legend>Call log</legend>
+    <div class="field">
+      <label for="retention_days">Keep calls for (days)</label>
+      <input id="retention_days" name="retention_days" type="number" min="7" max="3650" step="1" inputmode="numeric" value="{{ s.retention_days }}">
+      {{ err("retention_days") }}
+    </div>
+  </fieldset>
+  <div class="settings__actions" data-settings-actions>
+    <span class="settings__state muted" data-settings-state aria-live="polite">All saved</span>
+    <a class="button button--ghost" href="/settings/ai">Discard</a>
+    <button class="button button--primary" type="submit">Save</button>
+  </div>
+</form>
+{% endblock %}

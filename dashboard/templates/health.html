@@ -98,8 +98,25 @@
     {% if updates_note %}
     <p class="muted">{{ updates_note }}</p>
     {% elif updates %}
-    <p class="muted">{% if updates.checked_at %}Last checked: {{ updates.checked_at | datetime("%a %-d %b %Y, %H:%M") }}{% else %}Not checked yet.{% endif %}{% if updates.checked_at %} · {% if updates.any_newer %}<strong>An update is available.</strong> Updating is a manual deploy.{% elif updates.ok is sameas false %}Some parts couldn't be checked.{% else %}Everything is up to date.{% endif %}{% endif %}</p>
+    <p class="muted">{% if updates.checked_at %}Last checked: {{ updates.checked_at | datetime("%a %-d %b %Y, %H:%M") }}{% else %}Not checked yet.{% endif %}{% if updates.checked_at %} · {% if updates.any_newer %}<strong>An update is available.</strong>{% if not (status and status.updater) %} Updating is a manual deploy.{% endif %}{% elif updates.ok is sameas false %}Some parts couldn't be checked.{% else %}Everything is up to date.{% endif %}{% endif %}</p>
     {% if updates.error %}<div class="alert alert--error" role="alert">{{ updates.error }}</div>{% endif %}
+    {% if status and status.restart_needed %}
+    <div class="alert alert--info restart-banner" role="status">
+      <span>{{ icon("refresh") }} A settings change waits for a restart ({{ status.restart_needed | join(", ") }}).</span>
+      <form method="post" action="/engine/restart">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="back" value="/health">
+        <button class="button button--small button--primary" type="submit">Restart now</button>
+      </form>
+    </div>
+    {% endif %}
+    {% if install and install.state != "idle" %}
+    <div class="install install--{{ install.state }}" id="install" data-install-state="{{ install.state }}" role="status" aria-live="polite">
+      <p><strong>{% if install.state in ("queued", "running") %}Installing {{ install.component }} {{ install.version }}…{% elif install.state == "done" %}Installed {{ install.component }} {{ install.version }}.{% else %}The {{ install.component }} {{ install.version }} update didn't install.{% endif %}</strong>
+        <span class="muted" data-install-message>{{ install.message }}</span></p>
+      {% if install.steps %}<ol class="install__steps" data-install-steps>{% for st in install.steps %}<li>{{ st }}</li>{% endfor %}</ol>{% endif %}
+    </div>
+    {% endif %}
     {% if updates.components %}
     <ul class="list">
       {% for c in updates.components %}
@@ -111,6 +128,14 @@
         <span class="badges">
           {% if c.update_available %}<span class="badge badge--info">Update available</span>{% elif c.latest and c.latest != c.current and c.kind != 'model' and not c.error %}<span class="badge badge--good">Newer than the release</span>{% elif c.latest and not c.error %}<span class="badge badge--good">Up to date</span>{% elif c.error and "no releases" in c.error %}<span class="badge">Not released yet</span>{% elif c.error %}<span class="badge badge--warn">Couldn't check</span>{% endif %}
           {% if c.url %}<a class="link-arrow" href="{{ c.url }}" target="_blank" rel="noopener noreferrer">Release notes {{ icon("external") }}<span class="visually-hidden"> (opens on the internet)</span></a>{% endif %}
+          {% if c.update_available and c.name in ("engine", "dashboard") and status and status.updater and not (install and install.state in ("queued", "running")) %}
+          <form method="post" action="/updates/install" data-confirm="Install {{ c.name }} {{ c.latest }}? {{ 'Calls ring the house phones for about 30 seconds while it restarts.' if c.name == 'engine' else 'This page reloads when it is done.' }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="component" value="{{ c.name }}">
+            <input type="hidden" name="version" value="{{ c.latest }}">
+            <button class="button button--small button--primary" type="submit">{{ icon("download") }} Install</button>
+          </form>
+          {% endif %}
         </span>
       </li>
       {% endfor %}
@@ -133,4 +158,5 @@
   </section>
 </div>
 {% endblock %}
-{% block scripts %}<script src="/static/live.js?v={{ version }}" defer></script>{% endblock %}
+{% block scripts %}<script src="/static/live.js?v={{ version }}" defer></script><script src="/static/install.js?v={{ version }}" defer></script>
+{% endblock %}

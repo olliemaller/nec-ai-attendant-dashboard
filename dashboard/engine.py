@@ -190,6 +190,24 @@ class EngineClient:
             "POST", {"dashboard_version": dashboard_version} if dashboard_version else {}
         )
 
+    # Other homes, restart, and installing updates (the engine asks its root updater to do the install).
+    async def homes(self) -> list:
+        return await self._shaped(list, "GET", "/api/v1/homes")
+
+    async def set_home_token(self, key: str, token: str | None) -> Any:
+        return await self._json("PUT", f"/api/v1/homes/{quote(key, safe='')}/token", json={"token": token})
+
+    async def restart(self) -> Any:
+        return await self._json("POST", "/api/v1/restart")
+
+    async def install_status(self) -> dict:
+        return await self._shaped(dict, "GET", "/api/v1/updates/install")
+
+    async def install(self, component: str, version: str) -> Any:
+        return await self._json(
+            "POST", "/api/v1/updates/install", json={"component": component, "version": version}
+        )
+
     # Voice ID: the engine keeps the voiceprints and PINs; the dashboard only asks it to act.
     async def voice(self) -> dict:
         return await self._shaped(dict, "GET", "/api/v1/voice")

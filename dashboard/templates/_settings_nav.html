@@ -1,0 +1,8 @@
+{# Tabs across the settings pages; a tab shows only when the engine has those settings. #}
+<nav class="tabs" aria-label="Settings pages">
+  {% for href, label, needs in (("/settings", "Calls", None), ("/settings/people", "Phones and people", "directory"), ("/settings/homes", "Other homes", "other_homes"), ("/settings/ai", "AI and speech", "llm_url")) %}
+  {% if needs is none or needs in s %}
+  <a class="tabs__tab" href="{{ href }}"{% if path == href %} aria-current="page"{% endif %}>{{ label }}</a>
+  {% endif %}
+  {% endfor %}
+</nav>

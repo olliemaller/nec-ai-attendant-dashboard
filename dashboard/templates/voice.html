@@ -120,6 +120,43 @@
   {% endif %}
 </section>
 
+{% set st = s if s is defined and s else {} %}
+{% if "voice_threshold" in st %}
+<section class="card" id="security" aria-labelledby="security-title">
+  <div class="card__head"><div><h2 id="security-title">{{ icon("shield") }} <span>Security settings</span></h2>
+    <p class="muted">How strict the voice check is. A higher match level turns away more impostors, and sometimes you.</p></div></div>
+  <form method="post" action="/voice/settings" class="settings">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div class="field-row">
+      <div class="field">
+        <label for="voice_threshold">Match level</label>
+        <input id="voice_threshold" name="voice_threshold" type="number" min="0.2" max="0.95" step="0.01" inputmode="decimal" value="{{ st.voice_threshold }}" aria-describedby="thr-help">
+        <p class="field__help" id="thr-help">Compare with the scores under Recent checks. Normal: 0.5.</p>
+        {% if errors.get("voice_threshold") %}<p class="field__error" role="alert">{{ errors.voice_threshold }}</p>{% endif %}
+      </div>
+      <div class="field">
+        <label for="voice_max_fails">Failed checks before a 1-hour lock</label>
+        <input id="voice_max_fails" name="voice_max_fails" type="number" min="1" max="10" step="1" inputmode="numeric" value="{{ st.voice_max_fails }}">
+        {% if errors.get("voice_max_fails") %}<p class="field__error" role="alert">{{ errors.voice_max_fails }}</p>{% endif %}
+      </div>
+    </div>
+    <div class="field-row">
+      <div class="field">
+        <label for="voice_enrol_minutes">Set-up waits for the call (minutes)</label>
+        <input id="voice_enrol_minutes" name="voice_enrol_minutes" type="number" min="1" max="15" step="1" inputmode="numeric" value="{{ st.voice_enrol_minutes }}">
+        {% if errors.get("voice_enrol_minutes") %}<p class="field__error" role="alert">{{ errors.voice_enrol_minutes }}</p>{% endif %}
+      </div>
+      <div class="field">
+        <label for="voice_enrol_dial">What a house phone dials to reach the attendant</label>
+        <input id="voice_enrol_dial" name="voice_enrol_dial" maxlength="20" class="mono" value="{{ st.voice_enrol_dial }}">
+        {% if errors.get("voice_enrol_dial") %}<p class="field__error" role="alert">{{ errors.voice_enrol_dial }}</p>{% endif %}
+      </div>
+    </div>
+    <div class="form-actions"><button class="button button--primary" type="submit">{{ icon("check") }} Save</button></div>
+  </form>
+</section>
+{% endif %}
+
 <div class="grid grid--two">
   <section class="card" aria-labelledby="how-title">
     <div class="card__head"><h2 id="how-title">{{ icon("shield") }} How a check works</h2></div>

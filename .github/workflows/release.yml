@@ -1,7 +1,8 @@
 name: Release
 
 # Publishes a release whenever dashboard.__version__ changes on main: tag vX.Y.Z, notes from
-# CHANGELOG.md and the deployable tarball (the same files pve-deploy.sh installs) attached.
+# CHANGELOG.md the deployable tarball (the same files pve-deploy.sh installs) and its SHA256SUMS
+# attached. The engine's updater refuses a release without SHA256SUMS.
 
 on:
   push:
@@ -42,6 +43,7 @@ jobs:
             | tar x -C "$RUNNER_TEMP"
           (cd "$RUNNER_TEMP" && tar czf "$GITHUB_WORKSPACE/attendant-dashboard.tar.gz" \
             dashboard requirements.txt LICENSE README.md config.example.toml)
+          sha256sum attendant-dashboard.tar.gz > SHA256SUMS
       - name: Release notes from CHANGELOG.md
         if: steps.v.outputs.todo == 'true'
         run: |
@@ -55,5 +57,5 @@ jobs:
         run: |
           v="${{ steps.v.outputs.ver }}"
           git push origin "$GITHUB_SHA:refs/tags/v$v" || git ls-remote --exit-code origin "refs/tags/v$v"
-          gh release create "v$v" attendant-dashboard.tar.gz --verify-tag --title "$v" \
+          gh release create "v$v" attendant-dashboard.tar.gz SHA256SUMS --verify-tag --title "$v" \
             --notes-file notes.md --latest

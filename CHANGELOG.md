@@ -4,6 +4,35 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.5.0] - 2026-11-30
+
+### Added
+
+- **Settings tabs.** Settings now has four tabs: Calls, Phones and people, Other homes, and AI and
+  speech. Every change is saved straight to the engine, so nothing needs editing on the server.
+  - **Phones and people:** the household name, this home's short name, the house phones (extension
+    and who or which room), who to ring when a caller asks for "someone", whether only listed house
+    phones get house control, the greetings, the recording notice and pronunciations.
+  - **Other homes:** add, edit and remove other homes the house phones can ask about or control
+    through that home's Home Assistant. Paste a long-lived token for each one; it's stored on the
+    engine only and never shown again.
+  - **AI and speech:** the language model's address, name and slot, the speech-to-text model,
+    speaking speed and how long to keep the call log. A banner offers to restart the engine when a
+    change only takes effect after a restart.
+- **Voice ID → Security:** the match level, failed checks allowed, how long set-up waits and the
+  number to dial for set-up.
+- **Install updates from Health.** When a check finds a newer engine or dashboard, an Install button
+  asks the engine's updater to install it. The updater checks the release against its SHA256SUMS,
+  backs up, installs, restarts and checks health, and rolls back by itself if anything fails.
+  Progress is shown live. Needs engine 0.3.0 or later.
+- **Restart the engine** from Health or the AI and speech tab (refused while a call is on).
+- Releases now include `SHA256SUMS`, which the engine's updater needs.
+- Mock engine: the new settings, other-home tokens, restart and a simulated install.
+
+### Fixed
+
+- House phone rows on narrow screens: names are no longer cut off by a wide extension box.
+
 ## [0.4.2] - 2026-11-30
 
 ### Fixed

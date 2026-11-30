@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon %}
+{% block title %}Other homes · Settings{% endblock %}
+{% macro err(key) -%}
+{% if errors.get(key) %}<p class="field__error" role="alert">{{ errors[key] }}</p>{% endif %}
+{%- endmacro %}
+{% macro home_fields(h, prefix, fv) %}
+<div class="field-row">
+  <div class="field">
+    <label for="{{ prefix }}-name">Name</label>
+    <input id="{{ prefix }}-name" name="name" maxlength="60" required value="{{ fv.get('name', h.name) }}" placeholder="the beach house">
+  </div>
+  <div class="field">
+    <label for="{{ prefix }}-url">Home Assistant address</label>
+    <input id="{{ prefix }}-url" name="ha_url" maxlength="200" required value="{{ fv.get('ha_url', h.ha_url) }}" placeholder="http://100.64.0.2" class="mono" inputmode="url">
+  </div>
+</div>
+<div class="field-row">
+  <div class="field">
+    <label for="{{ prefix }}-agent">Voice assistant</label>
+    <input id="{{ prefix }}-agent" name="agent_id" maxlength="100" value="{{ fv.get('agent_id', h.agent_id or 'conversation.home_assistant') }}" class="mono" aria-describedby="{{ prefix }}-agent-help">
+    <p class="field__help" id="{{ prefix }}-agent-help">conversation.home_assistant is Home Assistant's own, on the box. It can only reach devices exposed to Assist there.</p>
+  </div>
+  <div class="field">
+    <label for="{{ prefix }}-script">Announce script</label>
+    <input id="{{ prefix }}-script" name="announce_script" maxlength="100" value="{{ fv.get('announce_script', h.announce_script) }}" placeholder="script.phone_attendant_announce" class="mono">
+  </div>
+</div>
+<fieldset class="checks">
+  <legend>Announce there when a call is</legend>
+  {% for st in stages %}
+  {% set checked = ('stage_' ~ st) in fv if fv else st in (h.announce_stages or ['transfer', 'message']) %}
+  <label class="check"><input type="checkbox" name="stage_{{ st }}"{% if checked %} checked{% endif %}> {{ {"answered": "answered", "transfer": "put through", "message": "a message", "emergency": "an emergency", "ended": "finished"}[st] }}</label>
+  {% endfor %}
+</fieldset>
+{% endmacro %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Settings</h1>
+    <p class="muted">Other homes the house phones can ask about or control, through that home's Home Assistant.</p>
+  </div>
+</div>
+{% include "_settings_nav.html" %}
+{% if errors._engine %}<div class="alert alert--error" role="alert">{{ errors._engine }}</div>
+{% elif errors %}<div class="alert alert--error" role="alert">Please fix the highlighted fields.</div>{% endif %}
+{% set fv = form_values if form_values is defined else {} %}
+
+{% for h in homes %}
+<section class="card home" aria-labelledby="home-{{ h.key }}">
+  <div class="card__head">
+    <div>
+      <h2 id="home-{{ h.key }}">{{ icon("home") }} <span><bdi>{{ h.name }}</bdi></span></h2>
+      <p class="muted mono small">{{ h.key }} · {{ h.ha_url }}</p>
+    </div>
+    {% if h.token_set %}<span class="badge badge--good">On</span>{% else %}<span class="badge badge--warn">Off: no token</span>{% endif %}
+  </div>
+  <details class="home__edit"{% if fv.get('key') == h.key %} open{% endif %}>
+    <summary>Edit</summary>
+    <form method="post" action="/settings/homes">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="action" value="save">
+      <input type="hidden" name="key" value="{{ h.key }}">
+      {{ home_fields(h, "h-" ~ h.key, fv if fv.get('key') == h.key else {}) }}
+      {% if fv.get('key') == h.key %}{{ err("name") }}{{ err("ha_url") }}{{ err("announce_script") }}{% endif %}
+      <div class="form-actions"><button class="button button--primary" type="submit">Save</button></div>
+    </form>
+  </details>
+  <form method="post" action="/settings/homes/token" class="token-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="key" value="{{ h.key }}">
+    <div class="field">
+      <label for="token-{{ h.key }}">{{ "Replace its token" if h.token_set else "Paste its long-lived token" }}</label>
+      <input id="token-{{ h.key }}" name="token" type="password" autocomplete="off" spellcheck="false" maxlength="1000" class="mono" aria-describedby="token-help-{{ h.key }}">
+      <p class="field__help" id="token-help-{{ h.key }}">In that home's Home Assistant: make a user (not an admin) for the attendant, sign in as it, Profile → Security → Long-lived access tokens. It's stored on the engine only and never shown again.</p>
+      {{ err("token_" ~ h.key) }}
+    </div>
+    <div class="form-actions">
+      <button class="button button--primary" type="submit">{{ icon("check") }} Save token</button>
+      {% if h.token_set %}<button class="button button--ghost" type="submit" name="action" value="remove">Remove token</button>{% endif %}
+    </div>
+  </form>
+  <form method="post" action="/settings/homes" data-confirm="Remove {{ h.name }} and its token?">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="action" value="remove">
+    <input type="hidden" name="key" value="{{ h.key }}">
+    <button class="button button--small button--ghost" type="submit">{{ icon("x") }} Remove this home</button>
+  </form>
+</section>
+{% endfor %}
+
+<details class="card"{% if not homes or fv.get('action') == 'add' %} open{% endif %}>
+  <summary><strong>Add a home</strong></summary>
+  <form method="post" action="/settings/homes">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="action" value="add">
+    <div class="field">
+      <label for="new-key">Short name</label>
+      <input id="new-key" name="key" maxlength="32" pattern="[a-z][a-z0-9_]*" required value="{{ fv.get('key', '') if fv.get('action') == 'add' else '' }}" placeholder="beach_house" class="mono" aria-describedby="key-help">
+      <p class="field__help" id="key-help">Lower-case letters, numbers and _. It can't be changed later.</p>
+      {% if fv.get('action') == 'add' %}{{ err("key") }}{% endif %}
+    </div>
+    {{ home_fields({}, "new", fv if fv.get('action') == 'add' else {}) }}
+    {% if fv.get('action') == 'add' %}{{ err("name") }}{{ err("ha_url") }}{{ err("announce_script") }}{% endif %}
+    <div class="form-actions"><button class="button button--primary" type="submit">{{ icon("check") }} Add home</button></div>
+  </form>
+</details>
+{% endblock %}

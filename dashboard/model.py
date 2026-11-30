@@ -215,6 +215,10 @@ def status(raw: Any) -> dict[str, Any] | None:
             for k in ("stt_ms", "llm_ms", "tts_ms", "first_words_ms")
             if number(timings.get(k)) is not None
         },
+        "restart_needed": [text(k, 40) for k in (raw.get("restart_needed") or []) if isinstance(k, str)][:10]
+        if isinstance(raw.get("restart_needed"), list)
+        else [],
+        "updater": raw.get("updater") is True,
     }
 
 
@@ -358,3 +362,44 @@ def voice(raw: Any) -> dict[str, Any]:
         "enrolment": enrolment,
         "checks": checks,
     }
+
+
+INSTALL_STATES = ("idle", "queued", "running", "done", "failed")
+
+
+def install_status(raw: Any) -> dict[str, Any]:
+    """The root updater's progress, as the engine reports it (GET /api/v1/updates/install)."""
+    raw = raw if isinstance(raw, dict) else {}
+    state = raw.get("state") if raw.get("state") in INSTALL_STATES else "idle"
+    steps = [text(s, 200) for s in (raw.get("steps") or []) if isinstance(s, str)][-12:]
+    return {
+        "state": state,
+        "component": text(raw.get("component"), 20)
+        if raw.get("component") in ("engine", "dashboard")
+        else "",
+        "version": text(raw.get("version"), 20),
+        "message": text(raw.get("message"), 300),
+        "steps": steps,
+        "rolled_back": raw.get("rolled_back") is True,
+        "finished_at": number(raw.get("finished_at")),
+    }
+
+
+def homes(raw: Any) -> list[dict[str, Any]]:
+    out = []
+    for h in raw if isinstance(raw, list) else []:
+        if not isinstance(h, dict) or not text(h.get("key"), 32):
+            continue
+        stages = [s for s in (h.get("announce_stages") or ["transfer", "message"]) if isinstance(s, str)]
+        out.append(
+            {
+                "key": text(h.get("key"), 32),
+                "name": text(h.get("name"), 60),
+                "ha_url": text(h.get("ha_url"), 200),
+                "agent_id": text(h.get("agent_id"), 100),
+                "announce_script": text(h.get("announce_script"), 100),
+                "announce_stages": stages,
+                "token_set": h.get("token_set") is True,
+            }
+        )
+    return out

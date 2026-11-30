@@ -32,8 +32,39 @@ SETTINGS_KEYS = {
     "after_hours_enabled": bool,
     "after_hours_start": "time",
     "after_hours_end": "time",
+    # newer engines (0.3+): editable from the dashboard
+    "household": "text",
+    "home_name": "text0",
+    "directory": "directory",
+    "operator_ext": "text0",
+    "internal_requires_directory": bool,
+    "greeting": "text",
+    "after_hours_greeting": "text",
+    "recording_notice": "text",
+    "pronunciations": "map",
+    "other_homes": "homes",
+    "voice_threshold": float,
+    "voice_max_fails": int,
+    "voice_enrol_minutes": int,
+    "voice_enrol_dial": "text",
+    "llm_url": "text",
+    "llm_model": "text",
+    "llm_slot": int,
+    "whisper_model": "text",
+    "tts_speed": float,
+    "retention_days": int,
 }
-LIMITS = {"barge_rms": (0, 32767), "barge_echo_factor": (0.0, 10.0), "max_call_seconds": (30, 3600)}
+LIMITS = {
+    "barge_rms": (0, 32767),
+    "barge_echo_factor": (0.0, 10.0),
+    "max_call_seconds": (30, 3600),
+    "voice_threshold": (0.2, 0.95),
+    "voice_max_fails": (1, 10),
+    "voice_enrol_minutes": (1, 15),
+    "llm_slot": (-1, 15),
+    "tts_speed": (0.7, 1.3),
+    "retention_days": (7, 3650),
+}
 SUMMARY_KEYS = (
     "id",
     "started_at",
@@ -71,7 +102,47 @@ class MockState:
             "after_hours_enabled": True,
             "after_hours_start": "22:00",
             "after_hours_end": "07:00",
+            "household": "the Example household",
+            "home_name": "Home",
+            "directory": {
+                "101": "the kitchen",
+                "102": "the study",
+                "103": "Alex",
+                "104": "Sam",
+                "106": "Jordan",
+            },
+            "operator_ext": "",
+            "internal_requires_directory": True,
+            "greeting": "Hi there, you've reached {household}. How can I help you today?",
+            "after_hours_greeting": (
+                "Hi there, you've reached {household}. It's after hours, so I can take a message."
+            ),
+            "recording_notice": "Calls may be recorded.",
+            "pronunciations": {"Example": "ɪɡzˈæmpəl"},
+            "other_homes": [
+                {
+                    "key": "beach_house",
+                    "name": "the beach house",
+                    "ha_url": "http://100.64.0.2",
+                    "agent_id": "conversation.home_assistant",
+                    "announce_script": "script.phone_attendant_announce",
+                    "announce_stages": ["transfer", "message"],
+                }
+            ],
+            "voice_threshold": 0.5,
+            "voice_max_fails": 3,
+            "voice_enrol_minutes": 3,
+            "voice_enrol_dial": "900",
+            "llm_url": "http://127.0.0.1:8081/v1",
+            "llm_model": "qwen3-30b-a3b",
+            "llm_slot": 0,
+            "whisper_model": "large-v3-turbo",
+            "tts_speed": 0.95,
+            "retention_days": 90,
         }
+        self.started_whisper = "large-v3-turbo"
+        self.home_tokens: set[str] = set()
+        self.install: dict = {"state": "idle"}
         self.updates: dict = {"checked_at": None, "ok": None, "any_newer": False, "components": []}
         # Voice ID (fictional household): Alex is set up with a PIN; Sam and Jordan aren't yet.
         now = datetime.now(TZ)
@@ -259,6 +330,10 @@ def create_mock_app(
                 "free_bytes": 182_400_000_000,
                 "total_bytes": 250_000_000_000,
             },
+            "restart_needed": ["whisper_model"]
+            if state.settings["whisper_model"] != state.started_whisper
+            else [],
+            "updater": True,
         }
 
     @app.get("/api/calls")
@@ -338,6 +413,24 @@ def create_mock_app(
             elif kind is bool:
                 if not isinstance(value, bool):
                     raise HTTPException(400, f"{key} must be true or false")
+            elif kind in ("text", "text0"):
+                if not isinstance(value, str) or (kind == "text" and not value.strip()) or len(value) > 300:
+                    raise HTTPException(400, f"{key} must be text")
+            elif kind == "directory":
+                if not isinstance(value, dict) or not all(
+                    re.fullmatch(r"\d{2,6}", str(k)) and isinstance(v, str) and v for k, v in value.items()
+                ):
+                    raise HTTPException(400, "directory must map extensions to names")
+            elif kind == "map":
+                if not isinstance(value, dict):
+                    raise HTTPException(400, f"{key} must be words and sounds")
+            elif kind == "homes":
+                if not isinstance(value, list) or not all(
+                    isinstance(h, dict) and re.fullmatch(r"[a-z][a-z0-9_]{0,31}", str(h.get("key", "")))
+                    for h in value
+                ):
+                    raise HTTPException(400, "other_homes must be a list of homes with a key")
+                value = [{k: v for k, v in h.items() if k != "token"} for h in value]
             else:
                 if isinstance(value, bool) or not isinstance(value, (int, float)):
                     raise HTTPException(400, f"{key} must be a number")
@@ -348,6 +441,67 @@ def create_mock_app(
             changes[key] = value
         state.settings.update(changes)
         return state.settings
+
+    # ---- other homes, restart, installing updates ----
+    @app.get("/api/v1/homes")
+    async def homes():
+        return [{**h, "token_set": h["key"] in state.home_tokens} for h in state.settings["other_homes"]]
+
+    @app.put("/api/v1/homes/{key}/token")
+    async def home_token(key: str, body: Annotated[dict, Body()]):
+        if key not in {h["key"] for h in state.settings["other_homes"]}:
+            raise HTTPException(404, "no home with that key")
+        token = body.get("token")
+        if token is None:
+            state.home_tokens.discard(key)
+        elif not isinstance(token, str) or not re.fullmatch(r"[A-Za-z0-9._-]{20,1000}", token.strip()):
+            raise HTTPException(400, "that doesn't look like a Home Assistant long-lived token")
+        else:
+            state.home_tokens.add(key)
+        return await homes()
+
+    @app.post("/api/v1/restart")
+    async def restart():
+        state.started_whisper = state.settings["whisper_model"]
+        return {"ok": True, "restarting": True}
+
+    @app.get("/api/v1/updates/install")
+    async def install_status():
+        inst = state.install
+        if inst.get("state") in ("queued", "running"):
+            # The mock install takes 12 seconds, one step every 3.
+            steps = [
+                "Downloading and checking its checksum",
+                "Backing up the current version",
+                "Checking the settings with the new version",
+                "Installing and restarting",
+                "Checking the new version answers",
+            ]
+            n = min(len(steps), int((time.monotonic() - inst["t0"]) / 3) + 1)
+            inst.update(state="running", steps=steps[:n], message=steps[n - 1])
+            if time.monotonic() - inst["t0"] > 15:
+                inst.update(
+                    state="done",
+                    message=f"{inst['component']} {inst['version']} is installed and answering",
+                    finished_at=time.time(),
+                )
+        return {k: v for k, v in inst.items() if k != "t0"}
+
+    @app.post("/api/v1/updates/install")
+    async def install(body: Annotated[dict, Body()]):
+        if state.install.get("state") in ("queued", "running"):
+            raise HTTPException(409, "an update is already being installed")
+        comp, ver = str(body.get("component", "")), str(body.get("version", ""))
+        if comp not in ("engine", "dashboard") or not re.fullmatch(r"\d+\.\d+\.\d+", ver):
+            raise HTTPException(400, "component must be engine or dashboard, with a version like 1.2.3")
+        state.install = {
+            "state": "queued",
+            "component": comp,
+            "version": ver,
+            "steps": [],
+            "t0": time.monotonic(),
+        }
+        return {"state": "queued", "component": comp, "version": ver}
 
     # ---- voice ID ----
     def voice_summary() -> dict:

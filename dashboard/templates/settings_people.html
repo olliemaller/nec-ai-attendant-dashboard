@@ -1,0 +1,133 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon %}
+{% block title %}Phones and people · Settings{% endblock %}
+{% macro err(key) -%}
+{% if errors.get(key) %}<p class="field__error" id="{{ key }}-error" role="alert">{{ errors[key] }}</p>{% endif %}
+{%- endmacro %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Settings</h1>
+    <p class="muted">Who the attendant can put callers through to, and what it says. Saved straight to the engine: no command needed.</p>
+  </div>
+</div>
+{% include "_settings_nav.html" %}
+{% if errors._engine %}<div class="alert alert--error" role="alert">{{ errors._engine }}</div>
+{% elif errors %}<div class="alert alert--error" role="alert">Please fix the highlighted fields.</div>{% endif %}
+<form method="post" action="/settings/people" class="settings" data-settings-form>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+  <fieldset class="card">
+    <legend>The household</legend>
+    <div class="field-row">
+      <div class="field">
+        <label for="household">Household name</label>
+        <input id="household" name="household" maxlength="80" required value="{{ s.household }}" aria-describedby="household-help">
+        <p class="field__help" id="household-help">Said in the greeting, e.g. "the Example household".</p>
+        {{ err("household") }}
+      </div>
+      {% if "home_name" in s %}
+      <div class="field">
+        <label for="home_name">This home's short name</label>
+        <input id="home_name" name="home_name" maxlength="40" value="{{ s.home_name }}" aria-describedby="home-help">
+        <p class="field__help" id="home-help">Used when another home announces a call from here, e.g. "Home".</p>
+        {{ err("home_name") }}
+      </div>
+      {% endif %}
+    </div>
+  </fieldset>
+
+  <fieldset class="card" id="phones">
+    <legend>House phones</legend>
+    <p class="muted">Each extension and who answers it: a person's name, or a room such as "the study". Callers are only ever put through to these.</p>
+    {{ err("directory") }}
+    <div class="rows" role="group" aria-label="Extensions">
+      <div class="rows__head" aria-hidden="true"><span>Extension</span><span>Who or which room</span><span>Remove</span></div>
+      {% set dir_items = s.directory.items() | list if s.directory is mapping else [] %}
+      {% for ext, name in dir_items %}
+      <div class="rows__row">
+        <input name="ext_{{ loop.index0 }}" value="{{ ext }}" inputmode="numeric" pattern="[0-9]{2,6}" maxlength="6" aria-label="Extension">
+        <input name="name_{{ loop.index0 }}" value="{{ name }}" maxlength="40" aria-label="Who answers extension {{ ext }}">
+        <label class="rows__remove"><input type="checkbox" name="remove_ext_{{ loop.index0 }}"><span class="visually-hidden">Remove {{ ext }}</span>{{ icon("x") }}</label>
+      </div>
+      {% endfor %}
+      {% for i in range(dir_items | length, dir_items | length + 2) %}
+      <div class="rows__row rows__row--new">
+        <input name="ext_{{ i }}" inputmode="numeric" pattern="[0-9]{2,6}" maxlength="6" placeholder="New" aria-label="New extension">
+        <input name="name_{{ i }}" maxlength="40" placeholder="Name or room" aria-label="Who answers the new extension">
+        <span></span>
+      </div>
+      {% endfor %}
+    </div>
+    {% if "operator_ext" in s %}
+    <div class="field">
+      <label for="operator_ext">If a caller asks for "someone", ring</label>
+      <select id="operator_ext" name="operator_ext">
+        <option value="">Nobody in particular (take a message)</option>
+        {% for ext, name in dir_items %}<option value="{{ ext }}"{% if s.operator_ext == ext %} selected{% endif %}>{{ name }} ({{ ext }})</option>{% endfor %}
+      </select>
+      {{ err("operator_ext") }}
+    </div>
+    {% endif %}
+    {% if "internal_requires_directory" in s %}
+    <div class="switch-row">
+      <div>
+        <label for="internal_requires_directory" class="switch-row__label">Only listed house phones get house control</label>
+        <p class="muted" id="ird-help">On: a call counts as from inside the house only when the phone system says which listed extension it is. Turn off only if your phone system doesn't pass extension numbers.</p>
+      </div>
+      <input class="switch" type="checkbox" role="switch" id="internal_requires_directory" name="internal_requires_directory" aria-describedby="ird-help"{% if s.internal_requires_directory %} checked{% endif %}>
+    </div>
+    {% endif %}
+  </fieldset>
+
+  <fieldset class="card">
+    <legend>What it says</legend>
+    <div class="field">
+      <label for="greeting">Greeting</label>
+      <textarea id="greeting" name="greeting" rows="2" maxlength="300" aria-describedby="greet-help">{{ s.greeting }}</textarea>
+      <p class="field__help" id="greet-help"><code>{household}</code> is replaced by the household name.</p>
+      {{ err("greeting") }}
+    </div>
+    <div class="field">
+      <label for="after_hours_greeting">Quiet-hours greeting</label>
+      <textarea id="after_hours_greeting" name="after_hours_greeting" rows="2" maxlength="300">{{ s.after_hours_greeting }}</textarea>
+      {{ err("after_hours_greeting") }}
+    </div>
+    <div class="field">
+      <label for="recording_notice">Recording notice</label>
+      <input id="recording_notice" name="recording_notice" maxlength="120" value="{{ s.recording_notice }}" aria-describedby="rec-help">
+      <p class="field__help" id="rec-help">Added to the greeting while calls are recorded.</p>
+      {{ err("recording_notice") }}
+    </div>
+  </fieldset>
+
+  {% if "pronunciations" in s %}
+  <details class="card settings__advanced"{% if errors.pronunciations %} open{% endif %}>
+    <summary><span>Pronunciations</span> <span class="muted">For names the voice says wrongly</span></summary>
+    <p class="muted">The word, and how to say it in the voice's phonetic letters (IPA), e.g. Example → ɪɡzˈæmpəl.</p>
+    {{ err("pronunciations") }}
+    <div class="rows rows--even" role="group" aria-label="Pronunciations">
+      {% set pron_items = s.pronunciations.items() | list if s.pronunciations is mapping else [] %}
+      {% for word, sounds in pron_items %}
+      <div class="rows__row">
+        <input name="word_{{ loop.index0 }}" value="{{ word }}" maxlength="40" aria-label="Word">
+        <input name="sounds_{{ loop.index0 }}" value="{{ sounds }}" maxlength="60" class="mono" aria-label="How to say {{ word }}">
+        <label class="rows__remove"><input type="checkbox" name="remove_word_{{ loop.index0 }}"><span class="visually-hidden">Remove {{ word }}</span>{{ icon("x") }}</label>
+      </div>
+      {% endfor %}
+      <div class="rows__row rows__row--new">
+        <input name="word_{{ pron_items | length }}" maxlength="40" placeholder="Word" aria-label="New word">
+        <input name="sounds_{{ pron_items | length }}" maxlength="60" class="mono" placeholder="Sounds" aria-label="How to say the new word">
+        <span></span>
+      </div>
+    </div>
+  </details>
+  {% endif %}
+
+  <div class="settings__actions" data-settings-actions>
+    <span class="settings__state muted" data-settings-state aria-live="polite">All saved</span>
+    <a class="button button--ghost" href="/settings/people">Discard</a>
+    <button class="button button--primary" type="submit">Save</button>
+  </div>
+</form>
+{% endblock %}

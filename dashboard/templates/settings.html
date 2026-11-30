@@ -13,6 +13,7 @@ aria-describedby="{{ help_id }}{% if errors.get(key) %} {{ key }}-error{% endif 
     <p class="muted">How the attendant answers your phone. Nothing changes until you press Save.</p>
   </div>
 </div>
+{% include "_settings_nav.html" %}
 {% if errors._engine %}<div class="alert alert--error" role="alert">{{ errors._engine }}</div>
 {% elif errors %}<div class="alert alert--error" role="alert">Please fix the highlighted fields.</div>{% endif %}
 <form method="post" action="/settings" class="settings" data-settings-form>

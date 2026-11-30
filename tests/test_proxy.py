@@ -171,7 +171,20 @@ def test_settings_saved_to_engine(authed, mock_engine):
     )
     assert resp.status_code == 303
     s = mock_engine.state.mock.settings
-    assert s == {
+    assert {
+        k: s[k]
+        for k in (
+            "answering_outside",
+            "voice",
+            "barge_rms",
+            "barge_echo_factor",
+            "max_call_seconds",
+            "record_calls",
+            "after_hours_enabled",
+            "after_hours_start",
+            "after_hours_end",
+        )
+    } == {
         "answering_outside": False,  # unchecked box
         "voice": "bm_george",
         "barge_rms": 1200,

@@ -84,7 +84,20 @@ NOTICES = {
     "pin-saved": "PIN saved.",
     "pin-removed": "PIN removed.",
     "voice-forgotten": "Voice ID deleted.",
+    "restarting": "The engine is restarting. It's back in about 30 seconds.",
+    "install-started": "The update is being installed. This page follows it.",
+    "token-saved": "Token saved. The home is on.",
+    "token-removed": "Token removed. That home is off.",
+    "home-saved": "Home saved.",
+    "home-removed": "Home removed.",
 }
+EXT_RE = re.compile(r"\d{2,6}")
+KEY_RE = re.compile(r"[a-z][a-z0-9_]{0,31}")
+WORD_RE = re.compile(r"[A-Za-z][A-Za-z'-]{0,39}")
+DIAL_RE = re.compile(r"[0-9#* ]{1,20}")
+URL_RE = re.compile(r"https?://[^\s/]+(/\S*)?")
+STAGES = ("answered", "transfer", "message", "emergency", "ended")
+WHISPER_MODELS = ("large-v3-turbo", "large-v3", "distil-large-v3", "medium.en", "small.en")
 PIN_RE = re.compile(r"^\d{4,6}$")
 PERSON_RE = re.compile(r"^[^\x00-\x1f/\\]{1,60}$")
 # The engine's own rule for call ids (Asterisk UNIQUEIDs such as 1764999999.12).
@@ -874,6 +887,312 @@ def create_app(
             log.info("settings changed: %s", ", ".join(sorted(diff)))
         return redirect("/settings?ok=saved")
 
+    # --- more settings: people, other homes, AI and speech --------------------------------
+    async def save_settings(diff: dict) -> str | None:
+        """Sends changed settings; returns the engine's refusal (a sentence) or None."""
+        if not diff:
+            return None
+        try:
+            await engine.update_settings(diff)
+        except EngineError as exc:
+            if exc.status != 400:
+                raise
+            return f"The engine refused the change: {exc.message}"
+        log.info("settings changed: %s", ", ".join(sorted(diff)))
+        return None
+
+    def rows(form, prefix_a: str, prefix_b: str) -> list[tuple[str, str, bool]]:
+        out = []
+        for i in range(200):
+            if f"{prefix_a}_{i}" not in form and f"{prefix_b}_{i}" not in form:
+                if i > 3:
+                    break
+                continue
+            a_val = str(form.get(f"{prefix_a}_{i}", "")).strip()
+            b_val = " ".join(str(form.get(f"{prefix_b}_{i}", "")).split())
+            out.append((a_val, b_val, _as_bool(form, f"remove_{prefix_a}_{i}")))
+        return out
+
+    def text_field(form, key: str, most: int, label: str, errors: dict, empty_ok=False) -> str:
+        value = " ".join(str(form.get(key, "")).split())
+        if not value and not empty_ok:
+            errors[key] = f"{label} can't be empty."
+        elif len(value) > most:
+            errors[key] = f"Keep {label.lower()} under {most} characters."
+        return value
+
+    @app.get("/settings/people", response_class=HTMLResponse)
+    async def people_page(request: Request):
+        session = require_session(request)
+        current = model.settings(await engine.settings())
+        if "directory" not in current:
+            return redirect("/settings")
+        return render(request, "settings_people.html", session, s=current, errors={})
+
+    @app.post("/settings/people")
+    async def people_save(request: Request):
+        session, form = await require_csrf(request)
+        current = model.settings(await engine.settings())
+        errors: dict[str, str] = {}
+        changes: dict[str, Any] = {
+            "household": text_field(form, "household", 80, "The household name", errors),
+            "home_name": text_field(form, "home_name", 40, "This home's short name", errors, empty_ok=True),
+            "internal_requires_directory": _as_bool(form, "internal_requires_directory"),
+            "greeting": text_field(form, "greeting", 300, "The greeting", errors),
+            "after_hours_greeting": text_field(
+                form, "after_hours_greeting", 300, "The quiet-hours greeting", errors
+            ),
+            "recording_notice": text_field(form, "recording_notice", 120, "The recording notice", errors),
+        }
+        directory: dict[str, str] = {}
+        for ext, name, remove in rows(form, "ext", "name"):
+            if remove or (not ext and not name):
+                continue
+            if not EXT_RE.fullmatch(ext):
+                errors["directory"] = f"Extension {ext or '(blank)'} must be 2 to 6 digits."
+            elif not name or len(name) > 40:
+                errors["directory"] = f"Give extension {ext} a name of up to 40 characters."
+            elif ext in directory:
+                errors["directory"] = f"Extension {ext} is listed twice."
+            else:
+                directory[ext] = name
+        changes["directory"] = dict(sorted(directory.items()))
+        operator = str(form.get("operator_ext", "")).strip()
+        if operator and operator not in directory:
+            errors["operator_ext"] = "Pick an extension from the list above, or none."
+        changes["operator_ext"] = operator
+        prons: dict[str, str] = {}
+        for word, sounds, remove in rows(form, "word", "sounds"):
+            if remove or (not word and not sounds):
+                continue
+            if not WORD_RE.fullmatch(word) or not sounds or len(sounds) > 60:
+                errors["pronunciations"] = f"“{word or '(blank)'}” needs a single word and its sounds."
+            else:
+                prons[word] = sounds
+        changes["pronunciations"] = prons
+        changes = {k: v for k, v in changes.items() if k in current}
+        if not errors:
+            refused = await save_settings({k: v for k, v in changes.items() if current.get(k) != v})
+            if refused is None:
+                return redirect("/settings/people?ok=saved")
+            errors["_engine"] = refused
+        return render(
+            request, "settings_people.html", session, status_code=400, s={**current, **changes}, errors=errors
+        )
+
+    @app.get("/settings/ai", response_class=HTMLResponse)
+    async def ai_page(request: Request):
+        session = require_session(request)
+        current = model.settings(await engine.settings())
+        if "llm_url" not in current:
+            return redirect("/settings")
+        status = await try_status()
+        return render(
+            request,
+            "settings_ai.html",
+            session,
+            s=current,
+            errors={},
+            whisper_models=WHISPER_MODELS,
+            restart_needed=(status or {}).get("restart_needed", []),
+        )
+
+    @app.post("/settings/ai")
+    async def ai_save(request: Request):
+        session, form = await require_csrf(request)
+        current = model.settings(await engine.settings())
+        errors: dict[str, str] = {}
+        changes: dict[str, Any] = {}
+        url = str(form.get("llm_url", "")).strip()
+        if not URL_RE.fullmatch(url):
+            errors["llm_url"] = "Enter an address such as http://127.0.0.1:8081/v1."
+        changes["llm_url"] = url
+        changes["llm_model"] = text_field(form, "llm_model", 80, "The model name", errors)
+        whisper = str(form.get("whisper_model", ""))
+        if whisper not in WHISPER_MODELS:
+            errors["whisper_model"] = "Pick a speech-to-text model from the list."
+        changes["whisper_model"] = whisper
+        for key, kind, lo, hi, label in (
+            ("llm_slot", int, -1, 15, "The slot"),
+            ("tts_speed", float, 0.7, 1.3, "Speaking speed"),
+            ("retention_days", int, 7, 3650, "Days to keep the call log"),
+        ):
+            try:
+                value = kind(str(form.get(key, "")).strip())
+                if not lo <= value <= hi:
+                    raise ValueError
+                changes[key] = value
+            except ValueError:
+                errors[key] = f"{label} must be between {lo:g} and {hi:g}."
+                changes[key] = form.get(key, "")
+        changes = {k: v for k, v in changes.items() if k in current}
+        if not errors:
+            refused = await save_settings({k: v for k, v in changes.items() if current.get(k) != v})
+            if refused is None:
+                return redirect("/settings/ai?ok=saved")
+            errors["_engine"] = refused
+        return render(
+            request,
+            "settings_ai.html",
+            session,
+            status_code=400,
+            s={**current, **changes},
+            errors=errors,
+            whisper_models=WHISPER_MODELS,
+            restart_needed=[],
+        )
+
+    async def homes_state() -> tuple[dict, list]:
+        current = model.settings(await engine.settings())
+        try:
+            homes = model.homes(await engine.homes())
+        except EngineError:
+            homes = model.homes(current.get("other_homes") or [])
+        return current, homes
+
+    @app.get("/settings/homes", response_class=HTMLResponse)
+    async def homes_page(request: Request):
+        session = require_session(request)
+        current, homes = await homes_state()
+        if "other_homes" not in current:
+            return redirect("/settings")
+        return render(
+            request, "settings_homes.html", session, s=current, homes=homes, errors={}, stages=STAGES
+        )
+
+    @app.post("/settings/homes")
+    async def homes_save(request: Request):
+        session, form = await require_csrf(request)
+        current, homes = await homes_state()
+        listed = [
+            {k: v for k, v in h.items() if k != "token_set" and (v or k in ("key", "name", "ha_url"))}
+            for h in homes
+        ]
+        action = str(form.get("action", ""))
+        key = str(form.get("key", "")).strip().lower()
+        errors: dict[str, str] = {}
+        if action == "remove":
+            new = [h for h in listed if h["key"] != key]
+            with contextlib.suppress(EngineError):
+                await engine.set_home_token(key, None)  # don't leave its token behind
+            refused = await save_settings({"other_homes": new})
+            if refused is None:
+                return redirect("/settings/homes?ok=home-removed")
+            errors["_engine"] = refused
+        else:
+            existing = next((h for h in listed if h["key"] == key), None)
+            home = {
+                "key": key,
+                "name": " ".join(str(form.get("name", "")).split())[:60],
+                "ha_url": str(form.get("ha_url", "")).strip(),
+                "agent_id": str(form.get("agent_id", "")).strip() or "conversation.home_assistant",
+                "announce_script": str(form.get("announce_script", "")).strip(),
+                "announce_stages": [st for st in STAGES if _as_bool(form, f"stage_{st}")],
+            }
+            if not KEY_RE.fullmatch(key):
+                errors["key"] = (
+                    "A short name of lower-case letters, numbers and underscores, e.g. beach_house."
+                )
+            elif action == "add" and existing:
+                errors["key"] = "There's already a home with that short name."
+            if not home["name"]:
+                errors["name"] = "Give the home a name, e.g. the beach house."
+            if not URL_RE.fullmatch(home["ha_url"]):
+                errors["ha_url"] = "Enter its Home Assistant address, e.g. http://100.64.0.2."
+            if home["announce_script"] and not re.fullmatch(r"script\.[a-z0-9_]+", home["announce_script"]):
+                errors["announce_script"] = (
+                    "A script such as script.phone_attendant_announce, or leave it empty."
+                )
+            if not errors:
+                if not home["announce_script"]:
+                    home.pop("announce_script")
+                new = [home if h["key"] == key else h for h in listed] if existing else [*listed, home]
+                refused = await save_settings({"other_homes": new})
+                if refused is None:
+                    return redirect("/settings/homes?ok=home-saved")
+                errors["_engine"] = refused
+        return render(
+            request,
+            "settings_homes.html",
+            session,
+            status_code=400,
+            s=current,
+            homes=homes,
+            errors=errors,
+            stages=STAGES,
+            form_values=dict(form),
+        )
+
+    @app.post("/settings/homes/token")
+    async def homes_token(request: Request):
+        session, form = await require_csrf(request)
+        key = str(form.get("key", ""))
+        if form.get("action") == "remove":
+            await engine.set_home_token(key, None)
+            return redirect("/settings/homes?ok=token-removed")
+        token = str(form.get("token", "")).strip()
+        try:
+            await engine.set_home_token(key, token)
+        except EngineError as exc:
+            if exc.status not in (400, 404):
+                raise
+            current, homes = await homes_state()
+            return render(
+                request,
+                "settings_homes.html",
+                session,
+                status_code=400,
+                s=current,
+                homes=homes,
+                errors={f"token_{key}": exc.message},
+                stages=STAGES,
+            )
+        log.info("token set for home %s", key)
+        return redirect("/settings/homes?ok=token-saved")
+
+    @app.post("/engine/restart")
+    async def engine_restart(request: Request):
+        _session, form = await require_csrf(request)
+        back = safe_path(form.get("back"), "/health")
+        try:
+            await engine.restart()
+        except EngineError as exc:
+            if exc.status != 409:
+                raise
+            return redirect(back + ("&" if "?" in back else "?") + urlencode({"update_error": exc.message}))
+        log.info("engine restart requested")
+        return redirect(with_notice(back, "restarting"))
+
+    # --- installing updates (the engine's root updater does the work) -------------------
+    @app.post("/updates/install")
+    async def updates_install(request: Request):
+        _session, form = await require_csrf(request)
+        component, version = str(form.get("component", "")), str(form.get("version", ""))
+        try:
+            checked = model.updates(await engine.updates())
+        except EngineError as exc:
+            return redirect("/health?" + urlencode({"update_error": exc.message}) + "#updates")
+        offered = {
+            (c["name"], c["latest"]) for c in checked.get("components", []) if c.get("update_available")
+        }
+        if (component, version) not in offered:
+            msg = "That update isn't on offer: press Check for updates first."
+            return redirect("/health?" + urlencode({"update_error": msg}) + "#updates")
+        try:
+            await engine.install(component, version)
+        except EngineError as exc:
+            return redirect("/health?" + urlencode({"update_error": exc.message}) + "#updates")
+        log.info("install requested: %s %s", component, version)
+        return redirect("/health?ok=install-started#install")
+
+    @app.get("/updates/install-status")
+    async def updates_install_status(request: Request):
+        require_session(request)
+        try:
+            return model.install_status(await engine.install_status())
+        except EngineError:
+            return {"state": "unavailable"}
+
     # --- voice ID ----------------------------------------------------------------------
     async def voice_state() -> dict | None:
         """The engine's voice ID summary, or None when this engine has voice ID off or doesn't know it."""
@@ -897,7 +1216,8 @@ def create_app(
     async def voice_page(request: Request):
         session = require_session(request)
         state = await voice_state()
-        return render(request, "voice.html", session, v=state, errors={})
+        current = model.settings(await engine.settings()) if state is not None else {}
+        return render(request, "voice.html", session, v=state, errors={}, s=current)
 
     @app.get("/voice/state")
     async def voice_json(request: Request):
@@ -948,10 +1268,50 @@ def create_app(
         elif len(set(pin)) == 1 or pin in "0123456789" or pin in "9876543210":
             error = "Pick a PIN that isn't all one digit or a run like 1234."
         if error:
-            return render(request, "voice.html", session, status_code=400, v=state, errors={person: error})
+            return render(
+                request, "voice.html", session, status_code=400, v=state, errors={person: error}, s={}
+            )
         await engine.voice_pin(person, pin)
         log.info("voice ID: PIN set for %s", person)
         return redirect(with_notice("/voice", "pin-saved"))
+
+    @app.post("/voice/settings")
+    async def voice_settings(request: Request):
+        session, form = await require_csrf(request)
+        current = model.settings(await engine.settings())
+        errors: dict[str, str] = {}
+        changes: dict[str, Any] = {}
+        for key, kind, lo, hi, label in (
+            ("voice_threshold", float, 0.2, 0.95, "The match level"),
+            ("voice_max_fails", int, 1, 10, "Failed checks allowed"),
+            ("voice_enrol_minutes", int, 1, 15, "Set-up wait"),
+        ):
+            try:
+                value = kind(str(form.get(key, "")).strip())
+                if not lo <= value <= hi:
+                    raise ValueError
+                changes[key] = value
+            except ValueError:
+                errors[key] = f"{label} must be between {lo:g} and {hi:g}."
+        dial = " ".join(str(form.get("voice_enrol_dial", "")).split())
+        if not DIAL_RE.fullmatch(dial):
+            errors["voice_enrol_dial"] = "What a house phone dials: digits, * and #."
+        changes["voice_enrol_dial"] = dial
+        changes = {k: v for k, v in changes.items() if k in current}
+        if not errors:
+            refused = await save_settings({k: v for k, v in changes.items() if current.get(k) != v})
+            if refused is None:
+                return redirect("/voice?ok=saved#security")
+            errors["_"] = refused
+        return render(
+            request,
+            "voice.html",
+            session,
+            status_code=400,
+            v=await voice_state(),
+            errors=errors,
+            s={**current, **changes},
+        )
 
     @app.post("/voice/forget")
     async def voice_forget(request: Request):
@@ -1068,10 +1428,15 @@ def create_app(
                 updates_note = exc.message
             except EngineError as exc:
                 updates_note = exc.message
+        install = None
+        if status is not None and status.get("updater"):
+            with contextlib.suppress(EngineError):
+                install = model.install_status(await engine.install_status())
         return render(
             request,
             "health.html",
             session,
+            install=install,
             status=status,
             error=error,
             week=week,
