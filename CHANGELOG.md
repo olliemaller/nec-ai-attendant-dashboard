@@ -4,6 +4,20 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.6.0] - 2026-12-01
+
+### Added
+
+- **Learning page** (needs engine 0.4.0). Shows what the attendant has picked up between calls:
+  - **Rules:** the nightly review's suggestions, each with its reason and links to the calls behind
+    it, to approve (after editing if you like) or turn down; the rules in use, to edit or remove;
+    your own rules; and *Review today's calls now*. Rules about transfers, permissions, security or
+    the house are refused by the engine.
+  - **Callers it remembers:** the note per number, to edit (the engine then never overwrites it) or
+    forget, which also forgets how that number sounds.
+  - **Settings:** remember callers, suggest and use rules, and the time of the nightly review.
+- The mock engine serves fictional learning data for the demo and the tests.
+
 ## [0.5.0] - 2026-11-30
 
 ### Added

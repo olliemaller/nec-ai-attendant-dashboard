@@ -82,6 +82,16 @@ NOTICES = {
     "enrol-armed": "Voice ID set-up is waiting for the call.",
     "enrol-cancelled": "Voice ID set-up cancelled.",
     "pin-saved": "PIN saved.",
+    "note-saved": "Note saved. The attendant won't change it.",
+    "note-forgotten": "Forgotten: the note and how that number sounds.",
+    "rule-added": "Rule added. The attendant uses it from the next call.",
+    "rule-approved": "Rule approved. The attendant uses it from the next call.",
+    "rule-rejected": "Suggestion turned down.",
+    "rule-removed": "Rule removed.",
+    "rule-saved": "Rule saved.",
+    "review-none": "Review done: nothing new to suggest.",
+    "review-some": "Review done: new suggestions below.",
+    "learning-saved": "Learning settings saved.",
     "pin-removed": "PIN removed.",
     "voice-forgotten": "Voice ID deleted.",
     "restarting": "The engine is restarting. It's back in about 30 seconds.",
@@ -99,6 +109,7 @@ URL_RE = re.compile(r"https?://[^\s/]+(/\S*)?")
 STAGES = ("answered", "transfer", "message", "emergency", "ended")
 WHISPER_MODELS = ("large-v3-turbo", "large-v3", "distil-large-v3", "medium.en", "small.en")
 PIN_RE = re.compile(r"^\d{4,6}$")
+NOTE_NUMBER_RE = re.compile(r"\+?\d{6,15}")
 PERSON_RE = re.compile(r"^[^\x00-\x1f/\\]{1,60}$")
 # The engine's own rule for call ids (Asterisk UNIQUEIDs such as 1764999999.12).
 CALL_ID_RE = re.compile(r"^[0-9A-Za-z][0-9A-Za-z._-]{0,63}$")
@@ -1321,6 +1332,128 @@ def create_app(
         await engine.voice_forget(person)
         log.info("voice ID: deleted for %s", person)
         return redirect(with_notice("/voice", "voice-forgotten"))
+
+    # --- learning between calls ---------------------------------------------------------
+    async def learning_state() -> dict | None:
+        """Caller notes and rules, or None when this engine doesn't learn yet (before 0.4)."""
+        try:
+            callers, lessons = await engine.learning_callers(), await engine.lessons()
+        except EngineError as exc:
+            if exc.status == 404:
+                return None
+            raise
+        return model.learning(callers, lessons)
+
+    async def learning_page(request: Request, session: Session, status_code=200, errors=None, **ctx):
+        state = await learning_state()
+        current = model.settings(await engine.settings()) if state is not None else {}
+        return render(
+            request,
+            "learning.html",
+            session,
+            status_code=status_code,
+            L=state,
+            s=current,
+            errors=errors or {},
+            **ctx,
+        )
+
+    def lesson_id_of(form: dict) -> int:
+        raw = str(form.get("id", ""))
+        if not raw.isdigit() or len(raw) > 9:
+            raise EngineError("Not found on the engine.", 404)
+        return int(raw)
+
+    def number_of(form: dict) -> str:
+        number = str(form.get("number", "")).strip()
+        if not NOTE_NUMBER_RE.fullmatch(number):
+            raise EngineError("Not found on the engine.", 404)
+        return number
+
+    @app.get("/learning", response_class=HTMLResponse)
+    async def learning(request: Request):
+        session = require_session(request)
+        return await learning_page(request, session)
+
+    @app.post("/learning/note")
+    async def learning_note(request: Request):
+        session, form = await require_csrf(request)
+        number = number_of(form)
+        name = " ".join(str(form.get("name", "")).split())
+        note = " ".join(str(form.get("note", "")).split())
+        if len(name) > 60 or len(note) > 400:
+            return await learning_page(
+                request, session, 400, {number: "A name is up to 60 characters and a note up to 400."}
+            )
+        await engine.set_caller_note(number, name, note)
+        return redirect(with_notice("/learning#callers", "note-saved"))
+
+    @app.post("/learning/forget")
+    async def learning_forget(request: Request):
+        _session, form = await require_csrf(request)
+        await engine.forget_caller(number_of(form))
+        return redirect(with_notice("/learning#callers", "note-forgotten"))
+
+    @app.post("/learning/rule")
+    async def learning_rule(request: Request):
+        session, form = await require_csrf(request)
+        action = str(form.get("action", "add"))
+        text = " ".join(str(form.get("text", "")).split())
+        try:
+            if action == "add":
+                if not text:
+                    raise EngineError("Write the rule first.", 400)
+                await engine.add_lesson(text)
+                notice = "rule-added"
+            else:
+                lid = lesson_id_of(form)
+                if action == "approve":
+                    await engine.update_lesson(lid, status="approved", **({"text": text} if text else {}))
+                    notice = "rule-approved"
+                elif action == "reject":
+                    await engine.update_lesson(lid, status="rejected")
+                    notice = "rule-rejected"
+                elif action == "save":
+                    await engine.update_lesson(lid, text=text)
+                    notice = "rule-saved"
+                elif action == "remove":
+                    await engine.delete_lesson(lid)
+                    notice = "rule-removed"
+                else:
+                    raise EngineError("Not found on the engine.", 404)
+        except EngineError as exc:
+            if exc.status != 400:
+                raise
+            key = "_new" if action == "add" else str(form.get("id", ""))
+            return await learning_page(request, session, 400, {key: exc.message}, draft=text)
+        log.info("learning: rule %s", action)
+        return redirect(with_notice("/learning#rules", notice))
+
+    @app.post("/learning/review")
+    async def learning_review(request: Request):
+        await require_csrf(request)
+        got = await engine.review_lessons()
+        found = isinstance(got, dict) and bool(got.get("suggested"))
+        return redirect(with_notice("/learning#rules", "review-some" if found else "review-none"))
+
+    @app.post("/learning/settings")
+    async def learning_settings(request: Request):
+        session, form = await require_csrf(request)
+        current = model.settings(await engine.settings())
+        changes = {
+            "learn_callers": _as_bool(form, "learn_callers"),
+            "learn_lessons": _as_bool(form, "learn_lessons"),
+        }
+        review_time = str(form.get("review_time", "")).strip()
+        if not TIME_RE.fullmatch(review_time):
+            return await learning_page(request, session, 400, {"review_time": "A time such as 03:30."})
+        changes["review_time"] = review_time
+        refused = await save_settings(
+            {k: v for k, v in changes.items() if k in current and current.get(k) != v}
+        )
+        if refused:
+            return await learning_page(request, session, 400, {"_": refused})
+        return redirect(with_notice("/learning#settings", "learning-saved"))
 
     # --- stats -----------------------------------------------------------------------
     @app.get("/stats", response_class=HTMLResponse)

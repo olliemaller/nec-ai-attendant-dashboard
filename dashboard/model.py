@@ -222,6 +222,46 @@ def status(raw: Any) -> dict[str, Any] | None:
     }
 
 
+def _text(value: Any, most: int) -> str:
+    return " ".join(str(value or "").split())[:most]
+
+
+def learning(callers: Any, lessons: Any) -> dict[str, Any]:
+    """Caller notes and rules from the engine, made safe to show (see CONTRACT: /api/v1/learning)."""
+    notes = []
+    for c in callers if isinstance(callers, list) else []:
+        if not isinstance(c, dict) or not re.fullmatch(r"\+?\d{6,15}", str(c.get("number", ""))):
+            continue
+        notes.append(
+            {
+                "number": str(c["number"]),
+                "name": _text(c.get("name"), 60),
+                "note": _text(c.get("note"), 400),
+                "calls": c.get("calls") if isinstance(c.get("calls"), int) else 0,
+                "last_seen": c.get("last_seen"),
+                "edited": bool(c.get("edited")),
+            }
+        )
+    groups: dict[str, list[dict[str, Any]]] = {"proposed": [], "approved": [], "rejected": []}
+    for x in lessons if isinstance(lessons, list) else []:
+        if not isinstance(x, dict) or not isinstance(x.get("id"), int) or x.get("status") not in groups:
+            continue
+        calls = [
+            str(c) for c in x.get("calls") or [] if re.fullmatch(r"[0-9A-Za-z][0-9A-Za-z._-]{0,63}", str(c))
+        ]
+        groups[x["status"]].append(
+            {
+                "id": x["id"],
+                "text": _text(x.get("text"), 200),
+                "reason": _text(x.get("reason"), 300),
+                "calls": calls[:10],
+                "source": "household" if x.get("source") == "household" else "review",
+                "created_at": x.get("created_at"),
+            }
+        )
+    return {"notes": notes, **groups}
+
+
 def settings(raw: Any) -> dict[str, Any]:
     return dict(raw) if isinstance(raw, dict) else {}
 

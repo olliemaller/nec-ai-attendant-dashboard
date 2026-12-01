@@ -226,6 +226,33 @@ class EngineClient:
             "PUT", f"/api/v1/voice/people/{quote(person, safe='')}/pin", json={"pin": pin}
         )
 
+    # Learning between calls (engine 0.4+): caller notes and the household's rules.
+    async def learning_callers(self) -> list[dict]:
+        return await self._shaped(list, "GET", "/api/v1/learning/callers")
+
+    async def set_caller_note(self, number: str, name: str, note: str) -> Any:
+        return await self._json(
+            "PUT", f"/api/v1/learning/callers/{quote(number, safe='')}", json={"name": name, "note": note}
+        )
+
+    async def forget_caller(self, number: str) -> Any:
+        return await self._json("DELETE", f"/api/v1/learning/callers/{quote(number, safe='')}")
+
+    async def lessons(self) -> list[dict]:
+        return await self._shaped(list, "GET", "/api/v1/learning/lessons")
+
+    async def add_lesson(self, text: str) -> Any:
+        return await self._json("POST", "/api/v1/learning/lessons", json={"text": text})
+
+    async def update_lesson(self, lesson_id: int, **changes: Any) -> Any:
+        return await self._json("PUT", f"/api/v1/learning/lessons/{int(lesson_id)}", json=changes)
+
+    async def delete_lesson(self, lesson_id: int) -> Any:
+        return await self._json("DELETE", f"/api/v1/learning/lessons/{int(lesson_id)}")
+
+    async def review_lessons(self) -> Any:
+        return await self._json("POST", "/api/v1/learning/review", timeout=180)
+
 
 class UpdatesUnsupported(EngineError):
     def __init__(self):

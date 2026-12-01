@@ -727,3 +727,18 @@ fieldset > .muted { margin: 0 0 var(--o-space-4); }
 .install--done { border-color: var(--o-good); }
 .install__steps { margin: var(--o-space-2) 0 0; padding-left: 1.25rem; color: var(--o-text-2); font-size: var(--o-text-sm); }
 .badges form { margin: 0; }
+
+/* ---------- Learning ---------- */
+.learning__sub { font-size: var(--o-text-sm); font-weight: var(--o-weight-semibold); color: var(--o-text-2); margin: var(--o-space-4) 0 0; }
+.learning-rule { display: block; }
+.learning-rule__form { display: grid; gap: var(--o-space-2); }
+.learning-rule__form .form-actions { justify-content: flex-start; }
+.learning-note { display: block; }
+.learning-note__details { margin: 0; }
+.learning-note__details > summary { flex-wrap: wrap; color: var(--o-text); font-weight: var(--o-weight-regular); }
+.learning-note__text { flex-basis: 100%; color: var(--o-text-2); font-size: var(--o-text-sm); padding-left: calc(1ch + 0.6rem); overflow-wrap: anywhere; }
+.learning-add { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--o-space-3); align-items: end; margin-top: var(--o-space-4); }
+.learning-add .button { min-height: 2.75rem; }
+@media (max-width: 560px) { .learning-add { grid-template-columns: 1fr; } }
+#rules > .card__head { flex-wrap: wrap; }
+#rules > .card__head > div { flex: 1 1 20rem; }

@@ -53,6 +53,10 @@ SETTINGS_KEYS = {
     "whisper_model": "text",
     "tts_speed": float,
     "retention_days": int,
+    # engine 0.4+: learning between calls
+    "learn_callers": bool,
+    "learn_lessons": bool,
+    "review_time": "time",
 }
 LIMITS = {
     "barge_rms": (0, 32767),
@@ -139,6 +143,9 @@ class MockState:
             "whisper_model": "large-v3-turbo",
             "tts_speed": 0.95,
             "retention_days": 90,
+            "learn_callers": True,
+            "learn_lessons": True,
+            "review_time": "03:30",
         }
         self.started_whisper = "large-v3-turbo"
         self.home_tokens: set[str] = set()
@@ -173,6 +180,50 @@ class MockState:
                 (30, "voice", 0.31, False, "voice didn't match"),
                 (290, "enrol", 0.82, True, "6 sentences"),
             )
+        ]
+        # Learning (fictional): two caller notes, one approved rule and one suggestion waiting.
+        iso = lambda d: (now - timedelta(days=d)).isoformat(timespec="seconds")  # noqa: E731
+        self.caller_notes = {
+            "0491570156": {
+                "number": "0491570156",
+                "name": "Sam Taylor",
+                "note": "Coaches the junior footy team and calls about training times.",
+                "calls": 4,
+                "first_seen": iso(40),
+                "last_seen": iso(2),
+                "edited": 0,
+            },
+            "0491570188": {
+                "number": "0491570188",
+                "name": "Jordan",
+                "note": "Alex's cousin.",
+                "calls": 1,
+                "first_seen": iso(9),
+                "last_seen": iso(9),
+                "edited": 1,
+            },
+        }
+        self.lessons = [
+            {
+                "id": 1,
+                "text": "Read callback numbers back in pairs of digits.",
+                "reason": "",
+                "calls": [],
+                "status": "approved",
+                "source": "household",
+                "created_at": iso(5),
+                "decided_at": iso(5),
+            },
+            {
+                "id": 2,
+                "text": "If the caller already gave their name, don't ask for it again.",
+                "reason": "The caller gave their name twice.",
+                "calls": ["900101"],
+                "status": "proposed",
+                "source": "review",
+                "created_at": iso(1),
+                "decided_at": None,
+            },
         ]
         self.clients: set[WebSocket] = set()
 
@@ -595,6 +646,108 @@ def create_mock_app(
             raise HTTPException(400, "a PIN is 4 to 6 digits")
         state.voice.setdefault(person, {})["pin_set"] = pin is not None
         return {"ok": True}
+
+    # ---- learning between calls ----
+    banned = re.compile(r"\b(transfer|through|pin|password|alarm|unlock|security|ignore)\b", re.I)
+
+    @app.get("/api/v1/learning/callers")
+    async def learning_callers():
+        return sorted(state.caller_notes.values(), key=lambda n: n["last_seen"], reverse=True)
+
+    @app.put("/api/v1/learning/callers/{number}")
+    async def learning_set_caller(number: str, body: Annotated[dict, Body()]):
+        if not re.fullmatch(r"\+?\d{6,15}", number):
+            raise HTTPException(400, "number must be a phone number")
+        now = datetime.now(TZ).isoformat(timespec="seconds")
+        old = state.caller_notes.get(number, {"calls": 0, "first_seen": now, "last_seen": now})
+        state.caller_notes[number] = {
+            **old,
+            "number": number,
+            "name": str(body.get("name", ""))[:60],
+            "note": str(body.get("note", ""))[:400],
+            "edited": 1,
+        }
+        return state.caller_notes[number]
+
+    @app.delete("/api/v1/learning/callers/{number}")
+    async def learning_forget(number: str):
+        return {"ok": state.caller_notes.pop(number, None) is not None}
+
+    @app.get("/api/v1/learning/lessons")
+    async def learning_lessons():
+        return sorted(state.lessons, key=lambda x: x["id"], reverse=True)
+
+    def find_lesson(lesson_id: int) -> dict:
+        for x in state.lessons:
+            if x["id"] == lesson_id:
+                return x
+        raise HTTPException(404, "no such rule")
+
+    @app.post("/api/v1/learning/lessons")
+    async def learning_add(body: Annotated[dict, Body()]):
+        text = str(body.get("text", "")).strip()
+        if not text or len(text) > 200:
+            raise HTTPException(400, "a rule must be 1 to 200 characters")
+        if banned.search(text):
+            raise HTTPException(
+                400,
+                "rules can't touch transfers, callers' permissions, security or the house; "
+                "change those in the settings",
+            )
+        now = datetime.now(TZ).isoformat(timespec="seconds")
+        lesson = {
+            "id": max([x["id"] for x in state.lessons] + [0]) + 1,
+            "text": text,
+            "reason": "",
+            "calls": [],
+            "status": "approved",
+            "source": "household",
+            "created_at": now,
+            "decided_at": now,
+        }
+        state.lessons.append(lesson)
+        return lesson
+
+    @app.put("/api/v1/learning/lessons/{lesson_id}")
+    async def learning_decide(lesson_id: int, body: Annotated[dict, Body()]):
+        lesson = find_lesson(lesson_id)
+        if "text" in body:
+            text = str(body["text"]).strip()
+            if not text or len(text) > 200 or banned.search(text):
+                raise HTTPException(
+                    400, "rules can't touch transfers, callers' permissions, security or the house"
+                )
+            lesson["text"] = text
+        if "status" in body:
+            if body["status"] not in ("approved", "rejected", "proposed"):
+                raise HTTPException(400, "status must be approved, rejected or proposed")
+            lesson["status"] = body["status"]
+            lesson["decided_at"] = datetime.now(TZ).isoformat(timespec="seconds")
+        return lesson
+
+    @app.delete("/api/v1/learning/lessons/{lesson_id}")
+    async def learning_delete(lesson_id: int):
+        state.lessons.remove(find_lesson(lesson_id))
+        return {"ok": True}
+
+    @app.post("/api/v1/learning/review")
+    async def learning_review():
+        """The mock's review always suggests the same fictional rule, once."""
+        text = "Keep the goodbye to one short sentence."
+        if any(x["text"] == text for x in state.lessons):
+            return {"suggested": []}
+        lesson = {
+            "id": max([x["id"] for x in state.lessons] + [0]) + 1,
+            "text": text,
+            "reason": "A caller said goodbye twice while the attendant kept talking.",
+            "calls": ["900102"],
+            "status": "proposed",
+            "source": "review",
+            "created_at": datetime.now(TZ).isoformat(timespec="seconds"),
+            "decided_at": None,
+        }
+        state.lessons.append(lesson)
+        return {"suggested": [lesson]}
 
     @app.get("/api/v1/updates")
     async def get_updates():

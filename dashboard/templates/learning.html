@@ -1,0 +1,189 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon %}
+{% block title %}Learning{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Learning</h1>
+    <p class="muted">What the attendant has picked up between calls. None of it changes what a caller is allowed to do: the contacts list, voice ID and PINs still decide that.</p>
+  </div>
+</div>
+
+{% if errors.get("_") %}<div class="alert alert--error" role="alert">{{ errors["_"] }}</div>{% endif %}
+
+{% if L is none %}
+<section class="card">
+  <p class="alert alert--info">This engine version doesn't learn between calls yet. Update the engine from <a href="/health">Health</a>, then come back here.</p>
+</section>
+{% else %}
+
+<section class="card" id="rules" aria-labelledby="rules-title">
+  <div class="card__head">
+    <div>
+      <h2 id="rules-title">{{ icon("spark") }} <span>Rules</span></h2>
+      <p class="muted">Each night the attendant reads the day's calls and suggests up to three rules for how it talks. It only uses the ones you approve. Rules can't touch transfers, who's allowed what, security or the house.</p>
+    </div>
+    <form method="post" action="/learning/review">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button class="button" type="submit">{{ icon("refresh") }} Review today's calls now</button>
+    </form>
+  </div>
+
+  {% if L.proposed %}
+  <h3 class="learning__sub">Waiting for you</h3>
+  <ul class="list">
+    {% for r in L.proposed %}
+    <li class="list__row learning-rule">
+      <form method="post" action="/learning/rule" class="learning-rule__form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="id" value="{{ r.id }}">
+        <div class="field">
+          <label for="rule-{{ r.id }}">Suggested rule</label>
+          <input type="text" id="rule-{{ r.id }}" name="text" maxlength="200" value="{{ r.text }}" aria-describedby="why-{{ r.id }}">
+          <p class="field__help" id="why-{{ r.id }}">{{ r.reason }}{% if r.calls %} From {% for c in r.calls %}<a href="/calls/{{ c }}">call {{ loop.index }}</a>{{ ", " if not loop.last }}{% endfor %}.{% endif %}</p>
+          {% if errors.get(r.id | string) %}<p class="field__error" role="alert">{{ errors[r.id | string] }}</p>{% endif %}
+        </div>
+        <div class="form-actions">
+          <button class="button button--primary" type="submit" name="action" value="approve">{{ icon("check") }} Approve</button>
+          <button class="button button--ghost" type="submit" name="action" value="reject">{{ icon("x") }} No thanks</button>
+        </div>
+      </form>
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+
+  <h3 class="learning__sub">In use</h3>
+  {% if L.approved %}
+  <ul class="list">
+    {% for r in L.approved %}
+    <li class="list__row learning-rule">
+      <form method="post" action="/learning/rule" class="learning-rule__form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="id" value="{{ r.id }}">
+        <div class="field">
+          <label for="rule-{{ r.id }}">{{ "Your rule" if r.source == "household" else "Approved suggestion" }}</label>
+          <input type="text" id="rule-{{ r.id }}" name="text" maxlength="200" value="{{ r.text }}">
+          {% if errors.get(r.id | string) %}<p class="field__error" role="alert">{{ errors[r.id | string] }}</p>{% endif %}
+        </div>
+        <div class="form-actions">
+          <button class="button" type="submit" name="action" value="save">{{ icon("check") }} Save</button>
+          <button class="button button--ghost" type="submit" name="action" value="remove">{{ icon("x") }} Remove</button>
+        </div>
+      </form>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="muted list__empty">No rules yet.</p>
+  {% endif %}
+
+  <form method="post" action="/learning/rule" class="learning-add">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="action" value="add">
+    <div class="field">
+      <label for="rule-new">Add your own rule</label>
+      <input type="text" id="rule-new" name="text" maxlength="200" placeholder="Read callback numbers back in pairs of digits." value="{{ draft if errors.get('_new') else '' }}">
+      {% if errors.get("_new") %}<p class="field__error" role="alert">{{ errors._new }}</p>{% endif %}
+    </div>
+    <button class="button button--primary" type="submit">{{ icon("plus") }} Add rule</button>
+  </form>
+
+  {% if L.rejected %}
+  <details class="disclosure">
+    <summary>Turned down ({{ L.rejected | length }})</summary>
+    <ul class="list">
+      {% for r in L.rejected %}
+      <li class="list__row"><span class="list__main">{{ r.text }}</span>
+        <form method="post" action="/learning/rule">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="id" value="{{ r.id }}">
+          <button class="button button--small button--ghost" type="submit" name="action" value="approve">Approve after all</button>
+          <button class="button button--small button--ghost" type="submit" name="action" value="remove">Delete</button>
+        </form>
+      </li>
+      {% endfor %}
+    </ul>
+  </details>
+  {% endif %}
+</section>
+
+<section class="card" id="callers" aria-labelledby="callers-title">
+  <div class="card__head">
+    <div>
+      <h2 id="callers-title">{{ icon("user") }} <span>Callers it remembers</span></h2>
+      <p class="muted">A short note per number, written from what the caller said, and given to the attendant as background next time. It also remembers how each number sounds on the line, so interrupting works from the first second. Change a note and the attendant won't overwrite it. Notes go after a year without a call.</p>
+    </div>
+  </div>
+  {% if L.notes %}
+  <ul class="list">
+    {% for n in L.notes %}
+    <li class="list__row learning-note">
+      <details class="disclosure learning-note__details"{% if errors.get(n.number) %} open{% endif %}>
+        <summary>
+          <strong><bdi>{{ n.name or "No name" }}</bdi></strong>
+          <span class="mono small">{{ n.number | phone }}</span>
+          <span class="muted small">{{ n.calls }} call{{ "" if n.calls == 1 else "s" }}{% if n.last_seen %}, last {{ n.last_seen | datetime("%-d %b") }}{% endif %}</span>
+          {% if n.edited %}<span class="badge badge--neutral">Yours</span>{% endif %}
+          <span class="learning-note__text">{{ n.note }}</span>
+        </summary>
+        {% if errors.get(n.number) %}<p class="field__error" role="alert">{{ errors[n.number] }}</p>{% endif %}
+        <form method="post" action="/learning/note" class="settings">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="number" value="{{ n.number }}">
+          <div class="field">
+            <label for="name-{{ loop.index }}">Name</label>
+            <input type="text" id="name-{{ loop.index }}" name="name" maxlength="60" value="{{ n.name }}">
+          </div>
+          <div class="field">
+            <label for="note-{{ loop.index }}">Note</label>
+            <textarea id="note-{{ loop.index }}" name="note" maxlength="400" rows="3">{{ n.note }}</textarea>
+          </div>
+          <div class="form-actions">
+            <button class="button button--primary" type="submit">{{ icon("check") }} Save</button>
+          </div>
+        </form>
+        <form method="post" action="/learning/forget" data-confirm="Forget everything about {{ n.number | phone }}?">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="number" value="{{ n.number }}">
+          <button class="button button--ghost" type="submit">{{ icon("x") }} Forget this caller</button>
+        </form>
+      </details>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="muted list__empty">Nobody yet. Notes appear after outside calls.</p>
+  {% endif %}
+</section>
+
+{% if "learn_callers" in s %}
+<section class="card" id="settings" aria-labelledby="lset-title">
+  <div class="card__head"><div><h2 id="lset-title">{{ icon("sliders") }} <span>Settings</span></h2></div></div>
+  <form method="post" action="/learning/settings" class="settings">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div class="switch-row">
+      <div>
+        <label for="learn_callers" class="switch-row__label">Remember callers</label>
+        <p class="muted" id="lc-help">Notes per number and how each number sounds. Off: nothing new is written or used.</p>
+      </div>
+      <input class="switch" type="checkbox" role="switch" id="learn_callers" name="learn_callers" aria-describedby="lc-help"{% if s.learn_callers %} checked{% endif %}>
+    </div>
+    <div class="switch-row">
+      <div>
+        <label for="learn_lessons" class="switch-row__label">Suggest and use rules</label>
+        <p class="muted" id="ll-help">The nightly review, and the approved rules above.</p>
+      </div>
+      <input class="switch" type="checkbox" role="switch" id="learn_lessons" name="learn_lessons" aria-describedby="ll-help"{% if s.learn_lessons %} checked{% endif %}>
+    </div>
+    <div class="field">
+      <label for="review_time">Nightly review at</label>
+      <input id="review_time" name="review_time" type="time" step="60" value="{{ s.review_time or '03:30' }}" required>
+      {% if errors.get("review_time") %}<p class="field__error" role="alert">{{ errors.review_time }}</p>{% endif %}
+    </div>
+    <div class="form-actions"><button class="button button--primary" type="submit">{{ icon("check") }} Save</button></div>
+  </form>
+</section>
+{% endif %}
+{% endif %}
+{% endblock %}
