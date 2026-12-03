@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.8.0] - 2026-12-03
+
+### Changed
+
+- **Voice ID page** (engine 0.6.0): each enrolled person shows their own pass mark, and "How a check works"
+  explains the stronger check (six random words straight away, sounding more like you than anyone else in the
+  house, keypad PIN for unlisted numbers and the house, failed checks sent to your phone).
+
 ## [0.7.0] - 2026-12-03
 
 ### Added

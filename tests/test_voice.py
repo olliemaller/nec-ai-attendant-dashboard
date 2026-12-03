@@ -21,6 +21,9 @@ def test_voice_page(authed):
     text = resp.text
     assert "Voice ID" in text and "Alex" in text and "Sam" in text and "Jordan" in text
     assert "PIN set" in text and "No voice ID" in text and "Set up voice" in text and "Redo voice" in text
+    assert (
+        "Pass mark 0.70" in text and "six random words" in text
+    )  # Alex enrolled at 0.82: 0.72 capped at 0.70
     assert "voice didn&#39;t match" in text or "voice didn't match" in text
     assert 'href="/voice"' in text  # in the nav
     assert "style=" not in text.split("<main", 1)[-1]  # the CSP blocks inline styles

@@ -584,6 +584,9 @@ def create_mock_app(
                     "enrolled_at": row.get("enrolled_at"),
                     "samples": row.get("samples", 0),
                     "consistency": row.get("consistency"),
+                    "pass_mark": round(max(0.5, min(row["consistency"] - 0.1, 0.7)), 3)
+                    if row.get("enrolled") and row.get("consistency") is not None
+                    else None,
                     "pin_set": bool(row.get("pin_set")),
                     "locked": False,
                 }

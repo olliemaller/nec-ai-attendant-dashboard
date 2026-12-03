@@ -358,6 +358,7 @@ def voice(raw: Any) -> dict[str, Any]:
                 "enrolled_at": text(p.get("enrolled_at"), 40),
                 "samples": integer(p.get("samples")),
                 "consistency": number(p.get("consistency")),
+                "pass_mark": number(p.get("pass_mark")),
                 "pin_set": bool(p.get("pin_set")),
                 "locked": bool(p.get("locked")),
             }

@@ -68,6 +68,7 @@
         <span class="muted small">Extension {{ p.extension }}</span>
         <span class="badges">
           {% if p.enrolled %}<span class="badge badge--good">Voice set up {{ p.enrolled_at | datetime("%-d %b %Y") }}</span>{% else %}<span class="badge badge--neutral">No voice ID</span>{% endif %}
+          {% if p.pass_mark is not none %}<span class="badge badge--neutral" title="The score this person's voice must reach">Pass mark {{ "%.2f" | format(p.pass_mark) }}</span>{% endif %}
           {% if p.pin_set %}<span class="badge badge--good">PIN set</span>{% else %}<span class="badge badge--neutral">No PIN</span>{% endif %}
           {% if p.locked %}<span class="badge badge--bad" title="Too many failed checks in the last hour">Locked for now</span>{% endif %}
         </span>
@@ -161,9 +162,9 @@
   <section class="card" aria-labelledby="how-title">
     <div class="card__head"><h2 id="how-title">{{ icon("shield") }} How a check works</h2></div>
     <ol class="steps">
-      <li>You ring and say who you are. The attendant asks you to repeat a few random words, different every time, so a recording of you won't work.</li>
-      <li>Your voice must match your voiceprint (score {{ "%.2f" | format(v.threshold) if v.threshold is not none else "—" }} or more) and the words must be right.</li>
-      <li>Then it can read your messages. For anything in the house it also asks for your PIN.</li>
+      <li>You ring and say who you are. The attendant asks you to repeat six random words straight away, different every time, so a recording of you won't work.</li>
+      <li>Your voice must reach your own pass mark (at least {{ "%.2f" | format(v.threshold) if v.threshold is not none else "—" }}, higher if your set-up sentences matched closely), sound more like you than anyone else set up in the house, and the words must be right. A failed check is sent to your phone.</li>
+      <li>Then it can read your messages, from a number on your contacts list. From any other number, and for anything in the house, it also asks for your PIN on the keypad.</li>
       <li>Locks, alarms, garage and gates stay off limits on the phone, whoever calls. Three failed checks in an hour stop checks for that person until the hour is up.</li>
     </ol>
   </section>
