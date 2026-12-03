@@ -253,6 +253,13 @@ class EngineClient:
     async def review_lessons(self) -> Any:
         return await self._json("POST", "/api/v1/learning/review", timeout=180)
 
+    # Test calls (engine 0.5+): a scripted caller played through the whole call path, nothing done for real.
+    async def test_call_scripts(self) -> dict:
+        return await self._shaped(dict, "GET", "/api/v1/test-call/scripts")
+
+    async def test_call(self, **body: Any) -> dict:
+        return await self._shaped(dict, "POST", "/api/v1/test-call", json=body, timeout=420)
+
 
 class UpdatesUnsupported(EngineError):
     def __init__(self):

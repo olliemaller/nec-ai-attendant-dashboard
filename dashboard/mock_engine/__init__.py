@@ -647,6 +647,78 @@ def create_mock_app(
         state.voice.setdefault(person, {})["pin_set"] = pin is not None
         return {"ok": True}
 
+    # ---- test calls (engine 0.5+) ----
+    test_scripts = {
+        "transfer": {
+            "title": "Ask for someone",
+            "caller": "outside",
+            "lines": ["Hi, could I please speak to {person}?", "It's Sam Lee."],
+        },
+        "message": {
+            "title": "Leave a message",
+            "caller": "outside",
+            "lines": ["Hi, can I leave a message for {person}?", "It's Sam Lee, my number is 0491 570 156."],
+        },
+    }
+
+    @app.get("/api/v1/test-call/scripts")
+    async def test_call_scripts():
+        return test_scripts
+
+    @app.post("/api/v1/test-call")
+    async def test_call(body: Annotated[dict, Body()]):
+        state.test_calls = [*getattr(state, "test_calls", []), body]
+        if getattr(state, "test_busy", False):  # tests set it to act out a live call
+            raise HTTPException(409, "a call is in progress: try again when it has finished")
+        lines = body.get("lines") or test_scripts.get(body.get("script", ""), {}).get("lines")
+        if not lines or len(lines) > 8:
+            raise HTTPException(400, "lines must be 1 to 8 caller lines of up to 200 characters")
+        person = body.get("person") or "Alex"
+        lines = [x.replace("{person}", person) for x in lines]
+        replies = [
+            {
+                "caller": lines[0],
+                "reply": "No worries. Can I grab your name first?",
+                "path": "fast: asked name",
+                "waited_ms": 560,
+                "stt_ms": 40,
+                "early_stt": True,
+                "first_words_ms": 0,
+                "first_audio_ms": 60,
+                "caller_waited_ms": 620,
+            },
+        ]
+        if len(lines) > 1:
+            replies.append(
+                {
+                    "caller": lines[1],
+                    "reply": f"Putting you through to {person} now.",
+                    "path": "fast: put through",
+                    "waited_ms": 540,
+                    "stt_ms": 30,
+                    "early_stt": True,
+                    "first_words_ms": 0,
+                    "first_audio_ms": 80,
+                    "caller_waited_ms": 620,
+                }
+            )
+        return {
+            "caller": body.get("caller", "outside"),
+            "extension": "",
+            "after_hours": False,
+            "seconds": 11.2,
+            "lines": [{"said": x, "answered_after_ms": 700} for x in lines],
+            "replies": replies,
+            "outcome": {
+                "action": "transfer" if len(lines) > 1 else "none",
+                "target": "103",
+                "name": person,
+                "caller_name": "Sam Lee",
+            },
+            "flags": [],
+            "transcript": [],
+        }
+
     # ---- learning between calls ----
     banned = re.compile(r"\b(transfer|through|pin|password|alarm|unlock|security|ignore)\b", re.I)
 

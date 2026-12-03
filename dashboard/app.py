@@ -1455,6 +1455,58 @@ def create_app(
             return await learning_page(request, session, 400, {"_": refused})
         return redirect(with_notice("/learning#settings", "learning-saved"))
 
+    # --- test calls (engine 0.5+) ----------------------------------------------------
+    async def test_call_page(request: Request, session: Session, status_code=200, **ctx):
+        try:
+            scripts = await engine.test_call_scripts()
+        except EngineError as exc:
+            if exc.status != 404:
+                raise
+            scripts = None
+        directory = (await engine.settings()).get("directory") or {} if scripts is not None else {}
+        people = [n for n in directory.values() if isinstance(n, str) and not n.lower().startswith("the ")]
+        return render(
+            request,
+            "test_call.html",
+            session,
+            status_code=status_code,
+            scripts=scripts,
+            people=people,
+            directory=directory,
+            **ctx,
+        )
+
+    @app.get("/test-call", response_class=HTMLResponse)
+    async def test_call(request: Request):
+        return await test_call_page(request, require_session(request))
+
+    @app.post("/test-call", response_class=HTMLResponse)
+    async def test_call_run(request: Request):
+        session, form = await require_csrf(request)
+        caller = str(form.get("caller", "outside"))
+        if caller not in ("outside", "allowlisted", "internal"):
+            caller = "outside"
+        body: dict = {"caller": caller, "person": str(form.get("person", ""))[:40]}
+        own = [line.strip() for line in str(form.get("lines", "")).splitlines() if line.strip()]
+        if own:
+            body["lines"] = own
+        else:
+            body["script"] = str(form.get("script", "transfer"))
+        if caller == "internal":
+            body["extension"] = str(form.get("extension", ""))
+        if _as_bool(form, "after_hours"):
+            body["after_hours"] = True
+        try:
+            report = await engine.test_call(**body)
+        except EngineError as exc:
+            if exc.status not in (400, 409):
+                raise
+            return await test_call_page(request, session, exc.status, error=exc.message, form=form)
+        log.info(
+            "test call: %s, %s", body.get("script", "own lines"), report.get("outcome", {}).get("action")
+        )
+        return await test_call_page(request, session, report=report, form=form)
+
     # --- stats -----------------------------------------------------------------------
     @app.get("/stats", response_class=HTMLResponse)
     async def stats(request: Request):

@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon %}
+{% block title %}Test call{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Test call</h1>
+    <p class="muted">Plays a pretend caller into the attendant and times every reply. Speech recognition, the AI and the voice all run as on a real call, but nothing happens for real: no phone rings, no message is saved, nothing is announced and the house isn't touched. Test calls don't appear in the call log.</p>
+  </div>
+</div>
+
+{% if scripts is none %}
+<section class="card">
+  <p class="alert alert--info">This engine version can't run test calls yet. Update the engine from <a href="/health">Health</a>, then come back here.</p>
+</section>
+{% else %}
+{% set f = form or {} %}
+<section class="card" aria-labelledby="run-title">
+  <h2 id="run-title">{{ icon("phone") }} <span>Run a test call</span></h2>
+  {% if error %}<div class="alert alert--error" role="alert">{{ error }}</div>{% endif %}
+  <form method="post" action="/test-call">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div class="field-row">
+    <div class="field">
+      <label for="script">Script</label>
+      <select id="script" name="script">
+        {% for key, sc in scripts.items() %}
+        <option value="{{ key }}"{% if f.get("script") == key %} selected{% endif %}>{{ sc.title }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="field">
+      <label for="person">Asks for</label>
+      <select id="person" name="person">
+        {% for p in people %}<option{% if f.get("person") == p %} selected{% endif %}>{{ p }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="field">
+      <label for="caller">Caller</label>
+      <select id="caller" name="caller">
+        {% for v, label in [("outside", "Unknown outside caller"), ("allowlisted", "Known contact"), ("internal", "House phone")] %}
+        <option value="{{ v }}"{% if f.get("caller") == v %} selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="field">
+      <label for="extension">House phone</label>
+      <select id="extension" name="extension" aria-describedby="extension-help">
+        {% for ext, name in directory.items() %}<option value="{{ ext }}"{% if f.get("extension") == ext %} selected{% endif %}>{{ ext }} {{ name }}</option>{% endfor %}
+      </select>
+      <p class="field__help" id="extension-help">Only used when the caller is a house phone.</p>
+    </div>
+    </div>
+    <div class="field">
+      <label for="lines">Or your own lines</label>
+      <textarea id="lines" name="lines" rows="4" maxlength="1700" aria-describedby="lines-help">{{ f.get("lines", "") }}</textarea>
+      <p class="field__help" id="lines-help">One line per turn, up to 8. Leave empty to use the script.</p>
+    </div>
+    <label class="check"><input type="checkbox" name="after_hours" value="1"{% if f.get("after_hours") %} checked{% endif %}> Pretend it's after hours</label>
+    <div class="form-actions">
+      <button class="button button--primary" type="submit">{{ icon("phone") }} Run test call</button>
+      <span class="muted">Takes about 10 seconds a line.</span>
+    </div>
+  </form>
+</section>
+
+{% if report %}
+<section class="card" aria-labelledby="result-title">
+  <h2 id="result-title">{{ icon("chart") }} <span>Result</span></h2>
+  {% set o = report.outcome or {} %}
+  <p>
+    {% if o.action == "transfer" %}Would have put {{ o.caller_name or "the caller" }} through to {{ o.name }}.
+    {% elif o.action == "hangup" %}The attendant ended the call.
+    {% elif o.action == "fallback" %}The attendant would have rung the house phones.
+    {% else %}The call ended without a transfer.{% endif %}
+    {% if "test_message_not_saved" in (report.flags or []) %} A message would have been saved.{% endif %}
+    <span class="muted">({{ report.seconds }} s)</span>
+  </p>
+  <div class="table-scroll">
+    <table class="table">
+      <thead>
+        <tr><th scope="col">Caller said</th><th scope="col">Attendant</th><th scope="col">How</th><th scope="col">Caller waited</th><th scope="col">Breakdown</th></tr>
+      </thead>
+      <tbody>
+        {% for r in report.replies or [] %}
+        <tr>
+          <td>{{ r.caller }}</td>
+          <td>{{ r.reply }}</td>
+          <td>{{ r.path }}</td>
+          <td>{% if r.caller_waited_ms is not none %}<strong>{{ "%.1f" | format(r.caller_waited_ms / 1000) }} s</strong>{% else %}–{% endif %}</td>
+          <td class="muted">end of speech {{ r.waited_ms }} ms, words {{ r.stt_ms }} ms{% if r.early_stt %} (early){% endif %}{% if r.first_audio_ms is not none %}, first sound {{ r.first_audio_ms }} ms{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if report.lines %}
+  <h3 class="learning__sub">Measured on the line</h3>
+  <ul class="list">
+    {% for l in report.lines %}
+    <li class="list__row">“{{ l.said }}” – answered after {% if l.answered_after_ms is not none %}{{ "%.1f" | format(l.answered_after_ms / 1000) }} s{% else %}no answer{% endif %}</li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</section>
+{% endif %}
+{% endif %}
+{% endblock %}

@@ -4,6 +4,18 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.7.0] - 2026-12-03
+
+### Added
+
+- **Test call page** (needs engine 0.5.0). Runs a pretend caller through the attendant, from a
+  ready-made script ("Ask for someone", "Leave a message", ...) or your own lines, as an unknown
+  caller, a known contact or a house phone, optionally after hours. The result shows what the
+  attendant said, whether it would have put the caller through, and how long the caller waited for
+  each reply, split into the wait for the end of speech, the words and the first sound. Nothing
+  happens for real: no phone rings, no message is saved and nothing is announced. Older engines
+  get a note to update.
+
 ## [0.6.0] - 2026-12-01
 
 ### Added
