@@ -54,6 +54,10 @@ How the whole system fits together is written up in
 - **Settings**: answering the outside line on or off, after-hours messages-only window, voice
   (Kokoro voice names), barge-in level and echo factor, maximum call length and call recording.
   Settings a newer engine adds (`background_ratio`, `ask_name_prompt`) appear when it reports them.
+- **Test call**: runs a pretend caller through the attendant from a ready-made script or your own
+  lines (unknown caller, known contact or house phone, optionally after hours) and shows each
+  reply with how long the caller waited, split into end of speech, words and first sound. Nothing
+  happens for real: no phone rings, no message is saved and nothing is announced. Needs engine 0.5.0.
 - **Stats**: calls, messages and transfers per day over 7, 30 or 90 days, how calls ended, the
   most frequent outside callers, calls by time of day, average call length and latencies.
 - **Health**: engine reachability, version, uptime, the STT, LLM and TTS models in use, their
@@ -273,8 +277,8 @@ layouts. The dashboard serves a copy of `brand/oliver-tokens.css` and `brand/fon
 The dashboard uses the engine endpoints documented in the engine's README: `GET /api/status`,
 `GET /api/calls`, `GET /api/calls/{id}`, `GET /api/calls/{id}/recording` (range requests are
 passed through), `GET /api/messages`, `POST /api/messages/{id}`, `GET`/`PUT /api/lists/{allow|block}`,
-`GET`/`PUT /api/settings`, `GET /api/stats`, `GET /api/v1/updates`, `POST /api/v1/updates/check`
-and the `/api/events` WebSocket.
+`GET`/`PUT /api/settings`, `GET /api/stats`, `GET /api/v1/updates`, `POST /api/v1/updates/check`,
+`GET /api/v1/test-call/scripts`, `POST /api/v1/test-call` and the `/api/events` WebSocket.
 
 It copes with an older or newer engine: missing fields show as "—", unknown settings are never
 sent back, and these optional extras are shown when an engine sends them: `status.disk`
