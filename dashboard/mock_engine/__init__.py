@@ -385,6 +385,7 @@ def create_mock_app(
             if state.settings["whisper_model"] != state.started_whisper
             else [],
             "updater": True,
+            "skills": {"port": 8097, "ava_calls_open": 0, "voice_and_pin": "connected"},
         }
 
     @app.get("/api/calls")

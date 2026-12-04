@@ -219,6 +219,19 @@ def status(raw: Any) -> dict[str, Any] | None:
         if isinstance(raw.get("restart_needed"), list)
         else [],
         "updater": raw.get("updater") is True,
+        "skills": _skills(raw.get("skills")),
+    }
+
+
+def _skills(raw: Any) -> dict[str, Any] | None:
+    """Engine 0.7.0+: Skills for AVA (None when off or from an older engine)."""
+    if not isinstance(raw, dict):
+        return None
+    voice = raw.get("voice_and_pin")
+    return {
+        "port": integer(raw.get("port")),
+        "ava_calls_open": max(0, integer(raw.get("ava_calls_open"))),
+        "voice_and_pin": voice if voice in ("off", "connected", "disconnected") else "unknown",
     }
 
 

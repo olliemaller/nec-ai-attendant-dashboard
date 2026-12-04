@@ -4,6 +4,13 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.9.0] - 2026-12-04
+
+### Added
+
+- **Health → Engine shows Skills for AVA** (engine 0.7.0): on or off, its port, AVA calls open now, and
+  whether voice ID and the keypad PIN can reach the phone system.
+
 ## [0.8.0] - 2026-12-03
 
 ### Changed

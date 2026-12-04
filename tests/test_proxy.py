@@ -87,6 +87,11 @@ def test_status_json(authed):
     assert set(data["models"]) == {"stt", "tts", "llm"}
 
 
+def test_health_shows_skills_for_ava(authed):
+    page = authed.get("/health").text
+    assert "Skills for AVA" in page and "port 8097" in page and "Voice ID and PIN ready" in page
+
+
 def test_unknown_call_is_404(authed):
     assert authed.get("/calls/999999").status_code == 404
     assert authed.get("/calls/bad%20id!").status_code == 404

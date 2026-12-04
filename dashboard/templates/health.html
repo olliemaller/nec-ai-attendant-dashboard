@@ -26,6 +26,8 @@
       <dt>Uptime</dt><dd>{% if status.uptime_s is none %}—{% else %}{{ (up // 86400) | int }} d {{ ((up % 86400) // 3600) | int }} h {{ ((up % 3600) // 60) | int }} min{% endif %}</dd>
       <dt>Answering outside line</dt><dd>{{ "On" if status.answering_outside else "Off" }}{% if status.after_hours_now %} <span class="badge badge--info">After hours now</span>{% endif %}</dd>
       <dt>Active calls</dt><dd>{{ status.active_calls }}</dd>
+      <dt>Skills for AVA</dt><dd>{% if status.skills %}On (port {{ status.skills.port }}, {{ status.skills.ava_calls_open }} AVA call{{ "" if status.skills.ava_calls_open == 1 else "s" }} open){% set v = status.skills.voice_and_pin %}
+        {% if v == "connected" %}<span class="badge badge--good">Voice ID and PIN ready</span>{% elif v == "disconnected" %}<span class="badge badge--bad">Voice ID and PIN: PBX not connected</span>{% elif v == "off" %}<span class="badge">No voice ID or PIN</span>{% endif %}{% else %}Off{% endif %}</dd>
       <dt>Last call</dt><dd>{{ status.last_call_at | datetime }}</dd>
       <dt>API response</dt><dd>{{ api_ms | ms }}</dd>
     </dl>
