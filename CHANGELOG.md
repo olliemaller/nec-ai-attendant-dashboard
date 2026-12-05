@@ -4,6 +4,23 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.10.0] - 2026-12-05
+
+### Added
+
+- **JSON API for the AI attendant app** under `/api/app/`: sign in for a bearer token (`app_token_days`,
+  default 30), status, live, calls with transcript and recording, messages, contacts and lists, voice ID state.
+
+### Changed
+
+- **Feels like an Apple app.** Phones and tablets get a tab bar with Live, Calls, Messages, Contacts and
+  More (the other sections, and signing out); iPad in landscape and the Mac get a sidebar. Hover looks only
+  where there is a pointer that hovers, no grey flash on tap, 44 px controls on touch screens, the status bar
+  follows a forced light or dark theme, and the dashboard can be added to the Home Screen.
+- **Faster page switches.** Pages that need several things from the engine ask for them at the same time
+  (Live, Contacts, Stats, Health, Learning), and static files are cached for a year under a URL that changes
+  whenever any of them does.
+
 ## [0.9.0] - 2026-12-04
 
 ### Added

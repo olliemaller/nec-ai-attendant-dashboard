@@ -188,3 +188,49 @@ def test_login_page(client):
     assert resp.status_code == 200
     assert 'autocomplete="current-password"' in resp.text
     assert "Sign out" not in resp.text
+
+
+def _current(html: str) -> dict[str, str]:
+    """aria-current per main navigation link, by href."""
+    nav = html.split('<nav class="nav" aria-label="Main">')[1].split("</nav>")[0]
+    return dict(re.findall(r'<a href="([^"]+)" class="nav__link[^"]*" aria-current="(\w+)"', nav))
+
+
+def test_navigation_marks_the_current_section(authed):
+    from dashboard.app import SECTIONS, TAB_COUNT
+
+    for i, (href, _label, _icon) in enumerate(SECTIONS):
+        resp = authed.get(href)
+        assert resp.status_code == 200, href
+        expected = {href: "page"}
+        if i >= TAB_COUNT:
+            expected["/more"] = "true"  # the phone tab bar lights up More for these
+        assert _current(resp.text) == expected, href
+    # A page below a section still belongs to it.
+    assert _current(authed.get("/settings/people").text) == {"/settings": "page", "/more": "true"}
+
+
+def test_more_tab(authed):
+    from dashboard.app import SECTIONS, TAB_COUNT
+
+    resp = authed.get("/more")
+    assert resp.status_code == 200
+    assert _current(resp.text) == {"/more": "page"}
+    body = resp.text.split('<main id="main"')[1]
+    for href, label, _icon in SECTIONS[TAB_COUNT:]:
+        assert f'href="{href}"' in body and label in body
+    assert 'action="/logout"' in body
+
+
+def test_more_needs_sign_in(client):
+    assert client.get("/more", follow_redirects=False).status_code == 303
+
+
+def test_static_caching(authed):
+    html = authed.get("/live").text
+    css = re.search(r'href="(/static/app\.css\?v=\w+)"', html).group(1)
+    assert "immutable" in authed.get(css).headers["cache-control"]
+    # Without the current version (an old page, or the font the stylesheet loads): a day, then ask again.
+    assert authed.get("/static/app.css").headers["cache-control"] == "public, max-age=86400"
+    assert authed.get("/static/app.css?v=old").headers["cache-control"] == "public, max-age=86400"
+    assert authed.get("/live").headers["cache-control"] == "no-store"

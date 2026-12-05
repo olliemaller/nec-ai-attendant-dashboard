@@ -234,6 +234,10 @@ Commands:
 - **Sign-in rate limit**: after `login_attempts` failures from one address within
   `login_window_s`, sign-ins from it are refused (HTTP 429) until the window passes. A second,
   overall limit slows down guessing from many addresses. Failed attempts are logged.
+- **App tokens**: the AI attendant app signs in with the same username and password (same rate
+  limit) and gets a bearer token signed like a session but with its own salt, so it can't be used
+  as a cookie or the reverse. It lasts `app_token_days` (default 30); signing out revokes it and
+  changing the password signs the app out too. The `/api/app/` routes accept only that token.
 - **Engine token**: the dashboard adds the bearer token on the server. Browsers only ever talk to
   the dashboard, including for recordings and the live event stream.
 - **Headers**: a strict Content Security Policy (no inline scripts or styles, no third-party
@@ -246,6 +250,28 @@ Commands:
   recording on.
 - The process needs no special privileges. The Docker image runs it as a non-root user, and the
   systemd unit runs it as a system user with a read-only view of the system.
+
+## App API
+
+JSON for the native AI attendant app (iPhone, iPad, Mac), on the same port. Every route except
+sign-in needs `Authorization: Bearer <token>`; a browser cookie is not accepted, so no CSRF token
+is needed. Errors are `{"ok": false, "error": "..."}` with 400, 401, 404, 429 or 502.
+
+| Route | What |
+| --- | --- |
+| `POST /api/app/sign-in` `{"username", "password"}` | `{"token", "expires_in", "version"}`; 401 wrong, 429 rate limited |
+| `POST /api/app/sign-out` | Revokes the token |
+| `GET /api/app/status` | Engine status (as `/api/status`), `api_ms`, `new_messages`, `dashboard_version` |
+| `GET /api/app/live` | `status`, `active` (call in progress with turns), `recent`, `new_messages` |
+| `GET /api/app/calls?limit=&before=` | `{"calls", "before"}`; pass `before` back for older calls |
+| `GET /api/app/calls/{id}` | `{"call"` (with `turns`)`, "messages", "recording_url"}` |
+| `GET /api/app/calls/{id}/recording` | The WAV, range requests passed through |
+| `GET /api/app/messages?status=new\|done\|all` | `{"messages", "counts"}` |
+| `POST /api/app/messages/{id}` `{"status": "new"\|"done"}` | Mark read or unread |
+| `GET /api/app/contacts` | `{"contacts"` (with `allow`, `block`)`, "allow", "block", "writable"}` |
+| `POST /api/app/contacts` `{"action": "save"\|"remove", "number", "name"}` | Add, rename or remove a contact |
+| `POST /api/app/lists/{allow\|block}` `{"action": "add"\|"remove", "number", "name"}` | Always put through or blocked |
+| `GET /api/app/voice` | `{"enabled", "people", "enrolment"}`; enrolling and PINs stay on the web |
 
 ## Development
 

@@ -14,6 +14,8 @@ secret_key = ""
 # Set to true when you serve the dashboard over HTTPS (for example behind a LAN reverse proxy).
 cookie_secure = false
 session_hours = 12
+# How long the AI attendant app stays signed in (it signs in with the same username and password).
+app_token_days = 30
 timezone = "Australia/Melbourne"
 # Folder for the household's contacts (contacts.json). Leave empty to use systemd's
 # $STATE_DIRECTORY (StateDirectory= in the unit). Without a writable folder contacts are read-only.

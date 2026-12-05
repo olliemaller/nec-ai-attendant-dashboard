@@ -76,7 +76,12 @@
       toggle.dataset.current = next;
       toggle.value = order[next];
       toggle.setAttribute("aria-label", `Colour theme: ${names[next]}. Switch to ${names[order[next]]}`);
-      toggle.querySelector("use").setAttribute("href", `/static/icons.svg#${icons[next]}`);
+      const use = toggle.querySelector("use");
+      use.setAttribute("href", use.getAttribute("href").replace(/#.*$/, `#${icons[next]}`));
+      document.querySelectorAll('meta[name="theme-color"]').forEach((m) => {
+        const dark = next === "dark" || (next === "auto" && m.media.includes("dark"));
+        m.content = dark ? "#000000" : "#ffffff";
+      });
     });
   }
 

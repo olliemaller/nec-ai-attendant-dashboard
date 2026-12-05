@@ -43,6 +43,7 @@ class Settings:
     secret_key: str = ""
     cookie_secure: bool = False
     session_hours: float = 12.0
+    app_token_days: float = 30.0
     timezone: str = "Australia/Melbourne"
     data_dir: str = ""
     engine_url: str = "http://127.0.0.1:8099"
@@ -125,6 +126,7 @@ def load_settings(path: str | os.PathLike[str] | None = None, *, env=None) -> Se
             secret_key=str(server.get("secret_key", "")),
             cookie_secure=bool(server.get("cookie_secure", False)),
             session_hours=float(server.get("session_hours", Settings.session_hours)),
+            app_token_days=float(server.get("app_token_days", Settings.app_token_days)),
             timezone=str(server.get("timezone", Settings.timezone)),
             # systemd sets $STATE_DIRECTORY when the unit has StateDirectory=.
             data_dir=str(server.get("data_dir") or env.get("STATE_DIRECTORY", "").split(":")[0]),

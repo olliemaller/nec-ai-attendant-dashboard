@@ -59,11 +59,19 @@ class SessionManager:
 
     MAX_REVOKED = 10_000
 
-    def __init__(self, secret_key: str, max_age_s: float, password_hash: str, clock=time.time):
+    def __init__(
+        self,
+        secret_key: str,
+        max_age_s: float,
+        password_hash: str,
+        clock=time.time,
+        salt: str = "nad-session",
+    ):
         self.max_age_s = max_age_s
         self._clock = clock
         self._revoked: dict[str, float] = {}
-        self._signer = TimestampSigner(secret_key, salt="nad-session")
+        # A different salt makes tokens that can't be swapped for cookies (the native app's tokens).
+        self._signer = TimestampSigner(secret_key, salt=salt)
         self._login_signer = TimestampSigner(secret_key, salt="nad-login-csrf")
         self._pw_fp = hashlib.sha256(password_hash.encode()).hexdigest()[:16]
 

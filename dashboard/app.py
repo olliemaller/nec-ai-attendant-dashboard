@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import hashlib
 import json
 import logging
 import re
@@ -12,7 +13,7 @@ from collections import Counter
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlencode, urlparse
+from urllib.parse import quote, urlencode, urlparse
 
 import httpx
 import websockets
@@ -42,6 +43,32 @@ from .security import (
 log = logging.getLogger("dashboard")
 
 HERE = Path(__file__).parent
+
+
+def asset_version() -> str:
+    """A short hash of every static file: versioned URLs change whenever any of them does."""
+    digest = hashlib.sha256()
+    for f in sorted((HERE / "static").rglob("*")):
+        if f.is_file():
+            digest.update(f.read_bytes())
+    return digest.hexdigest()[:10]
+
+
+# Main navigation: (path, label, icon). The first four are tabs on a phone; the rest sit under More.
+SECTIONS = (
+    ("/live", "Live", "pulse"),
+    ("/calls", "Calls", "list"),
+    ("/messages", "Messages", "inbox"),
+    ("/lists", "Contacts", "shield"),
+    ("/voice", "Voice ID", "mic"),
+    ("/learning", "Learning", "spark"),
+    ("/test-call", "Test call", "phone"),
+    ("/settings", "Settings", "sliders"),
+    ("/stats", "Stats", "chart"),
+    ("/health", "Health", "heart"),
+)
+TAB_COUNT = 4
+
 LIST_KINDS = ("allow", "block")
 MESSAGE_FILTERS = ("new", "done", "all")
 STATS_RANGES = (7, 30, 90)
@@ -177,10 +204,25 @@ def create_app(
     app.state.sessions = sessions
     app.state.limiter = limiter
     app.state.contacts = book
+    # The native app signs in for a bearer token: signed like a session, but with its own salt and
+    # lifetime, so a token can't be used as a cookie (or the reverse).
+    app_tokens = SessionManager(
+        settings.secret_key,
+        settings.app_token_days * 86400,
+        settings.password_hash,
+        salt="nad-app-token",
+    )
+    app.state.app_tokens = app_tokens
 
     templates = Jinja2Templates(directory=str(HERE / "templates"))
     templates.env.filters.update(make_filters(tz))
-    templates.env.globals.update(version=__version__, outcome_labels=OUTCOME_LABELS)
+    templates.env.globals.update(
+        version=__version__,
+        asset_v=asset_version(),
+        outcome_labels=OUTCOME_LABELS,
+        sections=SECTIONS,
+        tab_count=TAB_COUNT,
+    )
     app.mount("/static", StaticFiles(directory=str(HERE / "static")), name="static")
 
     # --- helpers -------------------------------------------------------------------
@@ -290,7 +332,8 @@ def create_app(
     @app.exception_handler(EngineError)
     async def _engine(request: Request, exc: EngineError):
         if request.url.path.startswith("/api/") or request.headers.get("x-requested-with"):
-            return JSONResponse({"ok": False, "error": exc.message}, status_code=502)
+            code = 404 if exc.status == 404 and request.url.path.startswith("/api/app/") else 502
+            return JSONResponse({"ok": False, "error": exc.message}, status_code=code)
         code = 404 if exc.status == 404 else 502
         return render(
             request,
@@ -318,6 +361,11 @@ def create_app(
         response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
         if not request.url.path.startswith("/static/"):
             response.headers.setdefault("Cache-Control", "no-store")
+        elif request.query_params.get("v") == templates.env.globals["asset_v"]:
+            # The URL changes whenever any static file does, so the browser never needs to ask again.
+            response.headers.setdefault("Cache-Control", "public, max-age=31536000, immutable")
+        else:
+            response.headers.setdefault("Cache-Control", "public, max-age=86400")
         return response
 
     def set_session_cookie(resp: Response, cookie: str) -> None:
@@ -429,7 +477,7 @@ def create_app(
     # --- live ----------------------------------------------------------------------
     async def live_state() -> dict[str, Any]:
         """Everything the Live page shows, for the first render and for refreshes."""
-        status = await try_status()
+        status_task = asyncio.create_task(try_status())  # in parallel with the call list
         active = None
         recent: list[dict] = []
         ok = True
@@ -442,6 +490,7 @@ def create_app(
                     with_names([active])
         except EngineError:
             ok = False
+        status = await status_task
         return {
             "status": status,
             "active": active,
@@ -459,6 +508,11 @@ def create_app(
         session = require_session(request)
         state = await live_state()
         return render(request, "live.html", session, **state)
+
+    @app.get("/more", response_class=HTMLResponse)
+    async def more(request: Request):
+        """The phone tab bar's last tab: the sections that don't fit in the bar, and signing out."""
+        return render(request, "more.html", require_session(request))
 
     @app.get("/api/live")
     async def live_json(request: Request):
@@ -671,6 +725,10 @@ def create_app(
     @app.get("/calls/{call_id}/recording")
     async def recording(request: Request, call_id: str):
         require_session(request)
+        return await serve_recording(request, call_id)
+
+    async def serve_recording(request: Request, call_id: str) -> Response:
+        """Stream a call's recording from the engine (range requests pass through)."""
         byte_range = request.headers.get("range", "").strip()
         if byte_range and not re.fullmatch(r"bytes=\d*-\d*", byte_range):
             byte_range = ""
@@ -724,6 +782,11 @@ def create_app(
         status = request.query_params.get("status", "new")
         if status not in MESSAGE_FILTERS:
             status = "new"
+        items, counts = await message_list(status)
+        return render(request, "messages.html", session, messages=items, status=status, counts=counts)
+
+    async def message_list(status: str) -> tuple[list[dict], dict[str, int]]:
+        """Messages with one status (or all), the count for each filter, and contact names."""
         everything = model.messages(await engine.messages("all"))
         items = everything if status == "all" else [m for m in everything if m["status"] == status]
         counts = {
@@ -736,7 +799,7 @@ def create_app(
             m["contact"] = names.get(number_key(m["callback_number"])) or names.get(
                 number_key(m["caller_number"])
             )
-        return render(request, "messages.html", session, messages=items, status=status, counts=counts)
+        return items, counts
 
     @app.post("/messages/done-all")
     async def messages_done_all(request: Request):
@@ -760,8 +823,10 @@ def create_app(
         return redirect(with_notice(safe_path(form.get("back"), "/messages"), "marked"))
 
     # --- contacts and lists ------------------------------------------------------------
-    async def lists_page(request: Request, session: Session, status_code=200, errors=None, typed=None):
-        data = {kind: model.numbers(await engine.get_list(kind)) for kind in LIST_KINDS}
+    async def lists_state() -> dict[str, Any]:
+        """Contacts with their list membership, and each list's numbers with names."""
+        got = await asyncio.gather(*(engine.get_list(kind) for kind in LIST_KINDS))
+        data = {kind: model.numbers(raw) for kind, raw in zip(LIST_KINDS, got, strict=True)}
         names = book.names()
         keyed = {kind: {number_key(n) for n in data[kind]} for kind in LIST_KINDS}
         people = [
@@ -775,14 +840,15 @@ def create_app(
         rows = {
             kind: [{"number": n, "name": names.get(number_key(n))} for n in data[kind]] for kind in LIST_KINDS
         }
+        return {"lists": data, "rows": rows, "people": people}
+
+    async def lists_page(request: Request, session: Session, status_code=200, errors=None, typed=None):
         return render(
             request,
             "lists.html",
             session,
             status_code=status_code,
-            lists=data,
-            rows=rows,
-            people=people,
+            **await lists_state(),
             errors=errors or {},
             typed=typed or {},
             contacts_error=book.error,
@@ -801,24 +867,37 @@ def create_app(
     @app.post("/contacts")
     async def contacts_update(request: Request):
         session, form = await require_csrf(request)
-        action = form.get("action")
+        error = change_contact(form)
         number = str(form.get("number", ""))[:64]
-        if action == "save":
-            error = book.set(number, str(form.get("name", ""))[:200])
-        elif action == "remove":
-            error = book.remove(number)
-        else:
-            error = "Unknown action."
         if error:
             typed = {"number": number, "name": str(form.get("name", ""))[:60]}
             return await lists_page(request, session, 400, errors={"contacts": error}, typed=typed)
         return redirect(with_notice(safe_path(form.get("back"), "/lists#contacts"), "contact-saved"))
+
+    def change_contact(form: dict) -> str | None:
+        action = form.get("action")
+        number = str(form.get("number", ""))[:64]
+        if action == "save":
+            return book.set(number, str(form.get("name", ""))[:200])
+        if action == "remove":
+            return book.remove(number)
+        return "Unknown action."
 
     @app.post("/lists/{kind}")
     async def list_update(request: Request, kind: str):
         session, form = await require_csrf(request)
         if kind not in LIST_KINDS:
             return Response("Unknown list.", status_code=404, media_type="text/plain")
+        error = await change_list(kind, form)
+        if error:
+            return await lists_page(request, session, 400, errors={kind: error})
+        back = safe_path(form.get("back"), "")
+        if back:
+            return redirect(with_notice(back, "list-saved"))
+        return redirect(f"/lists?ok=list-saved#{kind}")
+
+    async def change_list(kind: str, form: dict) -> str | None:
+        """Add, remove or replace numbers on the allow or block list. Returns an error, or None."""
         action = form.get("action")
         current = model.numbers(await engine.get_list(kind))
         error = None
@@ -847,12 +926,9 @@ def create_app(
         else:
             error = "Unknown action."
         if error:
-            return await lists_page(request, session, 400, errors={kind: error})
+            return error
         await engine.put_list(kind, current)
-        back = safe_path(form.get("back"), "")
-        if back:
-            return redirect(with_notice(back, "list-saved"))
-        return redirect(f"/lists?ok=list-saved#{kind}")
+        return None
 
     # --- settings --------------------------------------------------------------------
     @app.get("/settings", response_class=HTMLResponse)
@@ -1337,7 +1413,7 @@ def create_app(
     async def learning_state() -> dict | None:
         """Caller notes and rules, or None when this engine doesn't learn yet (before 0.4)."""
         try:
-            callers, lessons = await engine.learning_callers(), await engine.lessons()
+            callers, lessons = await asyncio.gather(engine.learning_callers(), engine.lessons())
         except EngineError as exc:
             if exc.status == 404:
                 return None
@@ -1517,9 +1593,7 @@ def create_app(
             days = 30
         if days not in STATS_RANGES:
             days = 30
-        data = model.stats(await engine.stats(days))
-        per_day = data["per_day"]
-        totals = {k: sum(d[k] for d in per_day) for k in ("calls", "messages", "transfers")}
+        stats_task = asyncio.create_task(engine.stats(days))  # in parallel with the call scan
 
         # Breakdowns from the call list itself (the engine's stats only count per day).
         first_day = (datetime.now(tz).date() - timedelta(days=days - 1)).isoformat()
@@ -1557,6 +1631,9 @@ def create_app(
                     break
             else:
                 complete = False
+        data = model.stats(await stats_task)
+        per_day = data["per_day"]
+        totals = {k: sum(d[k] for d in per_day) for k in ("calls", "messages", "transfers")}
         top_callers = [
             {"number": k, "name": caller_names.get(k, ""), "calls": n} for k, n in callers.most_common(5)
         ]
@@ -1604,19 +1681,24 @@ def create_app(
         latency_ms = (time.monotonic() - started) * 1000
         updates = None
         updates_note = None
-        if status is not None:
-            with contextlib.suppress(EngineError):
-                week = model.stats(await engine.stats(7))
-            try:
-                updates = model.updates(await engine.updates())
-            except UpdatesUnsupported as exc:
-                updates_note = exc.message
-            except EngineError as exc:
-                updates_note = exc.message
         install = None
-        if status is not None and status.get("updater"):
-            with contextlib.suppress(EngineError):
-                install = model.install_status(await engine.install_status())
+        if status is not None:
+            # Independent of each other, so ask for all three at once.
+            calls = [engine.stats(7), engine.updates()]
+            if status.get("updater"):
+                calls.append(engine.install_status())
+            got = await asyncio.gather(*calls, return_exceptions=True)
+            for result in got:
+                if isinstance(result, BaseException) and not isinstance(result, EngineError):
+                    raise result
+            if not isinstance(got[0], EngineError):
+                week = model.stats(got[0])
+            if isinstance(got[1], EngineError):  # UpdatesUnsupported is one too
+                updates_note = got[1].message
+            else:
+                updates = model.updates(got[1])
+            if len(got) > 2 and not isinstance(got[2], EngineError):
+                install = model.install_status(got[2])
         return render(
             request,
             "health.html",
@@ -1676,6 +1758,176 @@ def create_app(
             path="/",
         )
         return resp
+
+    # --- native app API ----------------------------------------------------------------
+    # JSON for the AI attendant app (iPhone, iPad, Mac). Bearer tokens only, never the cookie,
+    # so these routes need no CSRF token: a browser never adds an Authorization header by itself.
+    def require_app(request: Request) -> Session:
+        scheme, _, token = request.headers.get("authorization", "").partition(" ")
+        session = app_tokens.load(token.strip()) if scheme.lower() == "bearer" else None
+        if session is None:
+            raise NotAuthenticated()
+        return session
+
+    async def json_body(request: Request) -> dict:
+        try:
+            body = await request.json()
+        except ValueError:
+            return {}
+        return body if isinstance(body, dict) else {}
+
+    def bad_request(message: str) -> JSONResponse:
+        return JSONResponse({"ok": False, "error": message}, status_code=400)
+
+    @app.post("/api/app/sign-in")
+    async def app_sign_in(request: Request):
+        client = request.client.host if request.client else "unknown"
+        wait = limiter.retry_after(client)
+        if wait:
+            return JSONResponse(
+                {"ok": False, "error": "Too many failed sign-ins. Try again later.", "retry_after": wait},
+                status_code=429,
+                headers={"Retry-After": str(wait)},
+            )
+        body = await json_body(request)
+        username = str(body.get("username", ""))[:256]
+        password = str(body.get("password", ""))[:1024]
+        if not await asyncio.to_thread(check_login, settings, username, password):
+            limiter.record_failure(client)
+            log.warning("failed app sign-in for %r from %s", username[:64], client)
+            return JSONResponse({"ok": False, "error": "Incorrect username or password."}, status_code=401)
+        limiter.record_success(client)
+        token, _session = app_tokens.issue(settings.username)
+        log.info("app signed in from %s", client)
+        return {"ok": True, "token": token, "expires_in": int(app_tokens.max_age_s), "version": __version__}
+
+    @app.post("/api/app/sign-out")
+    async def app_sign_out(request: Request):
+        app_tokens.revoke(require_app(request))
+        return {"ok": True}
+
+    @app.get("/api/app/status")
+    async def app_status(request: Request):
+        """Engine status for the Health screen, and the unread count for the Messages badge."""
+        require_app(request)
+        started = time.monotonic()
+        error = None
+        try:
+            status = model.status(await engine.status())
+        except EngineError as exc:
+            status, error = None, exc.message
+        api_ms = (time.monotonic() - started) * 1000
+        return {
+            "ok": status is not None,
+            "error": error,
+            "status": status,
+            "api_ms": round(api_ms, 1),
+            "new_messages": await new_message_count() if status is not None else None,
+            "dashboard_version": __version__,
+            "contacts_count": len(book.all()),
+        }
+
+    @app.get("/api/app/live")
+    async def app_live(request: Request):
+        require_app(request)
+        state = await live_state()
+        return {
+            "ok": state["engine_ok"],
+            "status": state["status"],
+            "active": state["active"],
+            "recent": state["recent"],
+            "new_messages": await new_message_count(),
+        }
+
+    @app.get("/api/app/calls")
+    async def app_calls(request: Request):
+        require_app(request)
+        before = request.query_params.get("before", "")
+        if before:
+            valid_id(before)
+        try:
+            limit = max(1, min(int(request.query_params.get("limit") or PAGE_SIZE), ENGINE_BATCH))
+        except ValueError:
+            limit = PAGE_SIZE
+        found = await fetch_calls(limit, before or None)
+        return {"calls": found, "before": found[-1]["id"] if len(found) >= limit else None}
+
+    @app.get("/api/app/calls/{call_id}")
+    async def app_call(request: Request, call_id: str):
+        require_app(request)
+        call = await load_call(call_id)
+        messages = []
+        with contextlib.suppress(EngineError):
+            messages = [m for m in model.messages(await engine.messages("all")) if m["call_id"] == call["id"]]
+        recording_url = (
+            f"/api/app/calls/{quote(call['id'], safe='')}/recording" if call["recording"] else None
+        )
+        return {"call": call, "messages": messages, "recording_url": recording_url}
+
+    @app.get("/api/app/calls/{call_id}/recording")
+    async def app_recording(request: Request, call_id: str):
+        require_app(request)
+        return await serve_recording(request, call_id)
+
+    @app.get("/api/app/messages")
+    async def app_messages(request: Request):
+        require_app(request)
+        status = request.query_params.get("status", "all")
+        if status not in MESSAGE_FILTERS:
+            return bad_request("status must be new, done or all.")
+        items, counts = await message_list(status)
+        return {"messages": items, "counts": counts}
+
+    @app.post("/api/app/messages/{message_id}")
+    async def app_message_update(request: Request, message_id: str):
+        require_app(request)
+        status = (await json_body(request)).get("status")
+        if status not in ("new", "done"):
+            return bad_request("status must be new or done.")
+        if not MESSAGE_ID_RE.match(message_id):
+            raise EngineError("Not found on the engine.", 404)
+        await engine.set_message_status(message_id, status)
+        return {"ok": True, "status": status, "new_messages": await new_message_count()}
+
+    @app.get("/api/app/contacts")
+    async def app_contacts(request: Request):
+        require_app(request)
+        state = await lists_state()
+        return {
+            "contacts": state["people"],
+            "allow": state["rows"]["allow"],
+            "block": state["rows"]["block"],
+            "writable": book.writable,
+            "error": book.error,
+        }
+
+    @app.post("/api/app/contacts")
+    async def app_contact_update(request: Request):
+        """{"action": "save" | "remove", "number": ..., "name": ...}"""
+        require_app(request)
+        error = change_contact(await json_body(request))
+        return bad_request(error) if error else {"ok": True}
+
+    @app.post("/api/app/lists/{kind}")
+    async def app_list_update(request: Request, kind: str):
+        """{"action": "add" | "remove", "number": ..., "name": ...} on the allow or block list."""
+        require_app(request)
+        if kind not in LIST_KINDS:
+            return JSONResponse({"ok": False, "error": "Unknown list."}, status_code=404)
+        body = await json_body(request)
+        if body.get("action") not in ("add", "remove"):
+            return bad_request("action must be add or remove.")
+        error = await change_list(kind, body)
+        return bad_request(error) if error else {"ok": True}
+
+    @app.get("/api/app/voice")
+    async def app_voice(request: Request):
+        """Voice ID people (read-only in the app: enrolling and PINs stay on the web)."""
+        require_app(request)
+        state = await voice_state()
+        if state is None:
+            return {"enabled": False, "people": [], "enrolment": None}
+        return {"enabled": True, "people": state["people"], "enrolment": state["enrolment"]}
 
     # --- live events -----------------------------------------------------------------
     @app.websocket("/ws/events")

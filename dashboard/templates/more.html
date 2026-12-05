@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon %}
+{% block title %}More{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>More</h1></div>
+</div>
+<section class="card card--flush" aria-label="More sections">
+  <ul class="list list--nav">
+    {% for href, label, name in sections[tab_count:] %}
+    <li>
+      <a class="list__row" href="{{ href }}">
+        {{ icon(name) }}
+        <span class="list__main">{{ label }}</span>
+        {{ icon("chevron", "icon icon--chevron") }}
+      </a>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+<form method="post" action="/logout" class="more__signout">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <button class="button button--block" type="submit">Sign out</button>
+</form>
+{% endblock %}

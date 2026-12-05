@@ -37,7 +37,7 @@
 {%- endmacro %}
 
 {% macro icon(name, cls="icon") -%}
-<svg class="{{ cls }}" aria-hidden="true"><use href="/static/icons.svg#{{ name }}"/></svg>
+<svg class="{{ cls }}" aria-hidden="true"><use href="/static/icons.svg?v={{ asset_v }}#{{ name }}"/></svg>
 {%- endmacro %}
 
 {% macro turn_item(turn) -%}
