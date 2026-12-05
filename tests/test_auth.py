@@ -166,3 +166,11 @@ def test_hash_password_cli_rejects_short_password():
         text=True,
     )
     assert out.returncode == 1
+
+
+def test_sign_in_page_shows_the_version_for_the_updater(client):
+    # The engine's updater confirms a dashboard install by finding this version on /login, signed out.
+    from dashboard import __version__
+
+    resp = client.get("/login")
+    assert resp.status_code == 200 and __version__ in resp.text

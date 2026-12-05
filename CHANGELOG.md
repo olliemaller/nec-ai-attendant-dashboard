@@ -4,6 +4,13 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.10.1] - 2026-12-05
+
+### Fixed
+
+- **Updates install again.** The sign-in page shows the version once more (in a meta tag), which the updater
+  checks to confirm a new version is running; 0.10.0 hid it with the footer and was rolled back.
+
 ## [0.10.0] - 2026-12-05
 
 ### Added
