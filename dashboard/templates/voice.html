@@ -28,7 +28,7 @@
     <div>
       <h2 id="enrol-title">{{ icon("mic") }} <span>Setting up <bdi>{{ e.person }}</bdi></span></h2>
       {% if e.state == "waiting" %}
-      <p class="muted">Pick up {{ e.person }}'s phone (extension {{ e.extension }}) and dial <strong class="mono">{{ e.dial }}</strong>.{% if e.code %} When the attendant asks, type this code:{% endif %}</p>
+      <p class="muted">Pick up {{ e.person }}'s phone (extension {{ e.extension }}) and dial <strong class="mono">{{ e.dial }}</strong>{% if e.code %}, or from a mobile, call the house and ask for voice setup. When the attendant asks, type this code:{% else %}.{% endif %}</p>
       {% if e.code %}<p class="enrol__code mono" aria-label="Set-up code">{{ e.code }}</p>{% endif %}
       <p class="small muted">Waits until {{ e.expires_at | clock }}.</p>
       {% else %}
@@ -56,7 +56,7 @@
   <div class="card__head">
     <div>
       <h2 id="people-title">{{ icon("user") }} People</h2>
-      <p class="muted">Set up: press the button, then dial {{ v.dial }} from that person's phone, type the code shown and repeat six sentences. Only a voiceprint (a list of numbers) is kept, never the recording.</p>
+      <p class="muted">Set up: press the button, then dial {{ v.dial }} from that person's phone, type the code shown and repeat six sentences. From a mobile, once the house phone is set up: press the button, call the house, ask for voice setup, then type the code. This adds a second voiceprint and keeps the house-phone one. Only a voiceprint (a list of numbers) is kept, never the recording.</p>
     </div>
   </div>
   {% if v.people %}
@@ -66,6 +66,7 @@
       <span class="list__main">
         <strong><bdi>{{ p.person }}</bdi></strong>
         <span class="muted small">Extension {{ p.extension }}</span>
+        {% if p.phones %}<span class="muted small voice-phones">{% for key, label in (("house", "House phone"), ("outside", "Mobile")) %}{% if not loop.first %} · {% endif %}{{ label }} {% if key in p.phones %}<span class="text-good">{{ icon("check") }}</span><span class="visually-hidden">set up</span>{% else %}<span aria-hidden="true">—</span><span class="visually-hidden">not set up</span>{% endif %}{% endfor %}</span>{% endif %}
         <span class="badges">
           {% if p.enrolled %}<span class="badge badge--good">Voice set up {{ p.enrolled_at | datetime("%-d %b %Y") }}</span>{% else %}<span class="badge badge--neutral">No voice ID</span>{% endif %}
           {% if p.pass_mark is not none %}<span class="badge badge--neutral" title="The score this person's voice must reach">Pass mark {{ "%.2f" | format(p.pass_mark) }}</span>{% endif %}

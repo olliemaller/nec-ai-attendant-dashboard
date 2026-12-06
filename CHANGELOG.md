@@ -4,6 +4,18 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.10.2] - 2026-12-06
+
+### Added
+
+- **Voice ID shows which phones are set up.** Each person reads "House phone ✓ · Mobile —", from the
+  engine's new `phones` list (engine 0.10.1). With an older engine, someone who is set up shows the house
+  phone only. `/api/app/voice` passes `phones` on too.
+- **Setting up from a mobile** is explained on the Voice ID page and in the set-up box: press the button,
+  call the house, ask for voice setup, then type the code. This adds a second voiceprint and keeps the
+  house-phone one.
+- The demo engine has one person set up on both phones and one on the house phone only.
+
 ## [0.10.1] - 2026-12-05
 
 ### Fixed
