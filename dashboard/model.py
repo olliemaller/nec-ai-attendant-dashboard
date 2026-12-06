@@ -354,6 +354,15 @@ def updates(raw: Any) -> dict[str, Any]:
 
 ENROL_STATES = ("waiting", "in_call", "done", "failed", "expired")
 CHECK_KINDS = ("voice", "pin", "enrol")
+VOICE_PHONES = ("house", "outside")  # the main voiceprint, then one from the voice set-up line
+
+
+def phones(p: dict[str, Any]) -> list[str]:
+    """Which phones the voiceprints are from. Engines before 0.10.1 only say "enrolled": the house phone."""
+    raw = p.get("phones")
+    if not isinstance(raw, list):
+        return ["house"] if p.get("enrolled") else []
+    return [k for k in VOICE_PHONES if k in raw]
 
 
 def voice(raw: Any) -> dict[str, Any]:
@@ -374,6 +383,7 @@ def voice(raw: Any) -> dict[str, Any]:
                 "pass_mark": number(p.get("pass_mark")),
                 "pin_set": bool(p.get("pin_set")),
                 "locked": bool(p.get("locked")),
+                "phones": phones(p),
             }
         )
     enrolment = None

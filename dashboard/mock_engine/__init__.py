@@ -151,7 +151,8 @@ class MockState:
         self.home_tokens: set[str] = set()
         self.install: dict = {"state": "idle"}
         self.updates: dict = {"checked_at": None, "ok": None, "any_newer": False, "components": []}
-        # Voice ID (fictional household): Alex is set up with a PIN; Sam and Jordan aren't yet.
+        # Voice ID (fictional household): Alex is set up on the house phone and a mobile, with a PIN;
+        # Sam on the house phone only; Jordan not yet.
         now = datetime.now(TZ)
         self.voice_people = {"Alex": "101", "Sam": "102", "Jordan": "103"}
         self.voice = {
@@ -161,6 +162,13 @@ class MockState:
                 "samples": 6,
                 "consistency": 0.82,
                 "pin_set": True,
+                "phones": ["house", "outside"],
+            },
+            "Sam": {
+                "enrolled": True,
+                "enrolled_at": (now - timedelta(days=3)).isoformat(timespec="seconds"),
+                "samples": 6,
+                "consistency": 0.76,
             },
         }
         self.enrolment: dict | None = None
@@ -590,6 +598,7 @@ def create_mock_app(
                     else None,
                     "pin_set": bool(row.get("pin_set")),
                     "locked": False,
+                    "phones": row.get("phones", ["house"] if row.get("enrolled") else []),
                 }
             )
         public = None if e is None else {k: v for k, v in e.items() if k not in ("armed", "expires_in")}

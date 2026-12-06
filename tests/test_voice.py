@@ -7,6 +7,7 @@ import time
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 
+from dashboard import model
 from tests.conftest import page_csrf
 
 
@@ -27,6 +28,22 @@ def test_voice_page(authed):
     assert "voice didn&#39;t match" in text or "voice didn't match" in text
     assert 'href="/voice"' in text  # in the nav
     assert "style=" not in text.split("<main", 1)[-1]  # the CSP blocks inline styles
+    rows = text.split('class="list__row voice-person"')[1:]
+    alex, sam, jordan = (r.split('class="badges"')[0] for r in rows)
+    assert "House phone" in alex and "Mobile" in alex and "not set up" not in alex  # both phones
+    assert 'Mobile <span aria-hidden="true">—</span><span class="visually-hidden">not set up' in sam
+    assert "House phone" not in jordan  # not enrolled: the badge says so
+    assert "ask for voice setup" in text and "keeps the house-phone one" in text
+
+
+def test_phones_from_new_and_old_engines():
+    def phones(**p):
+        return model.voice({"people": [{"person": "Alex", **p}]})["people"][0]["phones"]
+
+    assert phones(enrolled=True, phones=["outside", "house", "car", 7]) == ["house", "outside"]
+    assert phones(enrolled=True, phones=[]) == []
+    assert phones(enrolled=True) == ["house"]  # engine before 0.10.1
+    assert phones(enrolled=False) == [] and phones(enrolled=True, phones="house") == ["house"]
 
 
 def test_set_up_flow(authed, mock_engine):
@@ -39,7 +56,7 @@ def test_set_up_flow(authed, mock_engine):
         and "#0 004 900 #" in page
         and "data-voice-poll" in page
     )
-    assert "enrol__code" in page
+    assert "enrol__code" in page and "or from a mobile, call the house and ask for voice setup" in page
     assert authed.get("/voice/state").json()["enrolment"]["state"] == "waiting"
     # Pretend the call came in a while ago and has read every sentence.
     mock_engine.state.mock.enrolment["armed"] = time.monotonic() - 30
