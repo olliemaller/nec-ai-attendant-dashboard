@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import turn_item, call_badge, mode_badge, caller_label, icon %}
+{% from "_macros.html" import turn_item, call_badge, mode_badge, caller_label, icon, verified_badge %}
 {% block title %}Call {{ call.started_at | datetime("%-d %b, %H:%M") }}{% endblock %}
 {% block content %}
 <nav class="crumbs" aria-label="Breadcrumb"><a href="/calls">Calls</a> <span aria-hidden="true">/</span> <span aria-current="page">{{ call.started_at | datetime("%-d %b %Y, %H:%M") }}</span></nav>
@@ -13,7 +13,7 @@
     <p class="muted small">Said they were “<bdi>{{ call.caller_name }}</bdi>”.</p>
     {% endif %}
   </div>
-  <div class="badges">{{ mode_badge(call.mode) }} {{ call_badge(call) }}{% if call.flags %} <span class="badge badge--warn" title="The attendant's safeguards flagged this call">Flagged: {{ call.flags | join(", ") }}</span>{% endif %}</div>
+  <div class="badges">{{ mode_badge(call.mode) }} {{ call_badge(call) }}{% if call.flags %} <span class="badge badge--warn" title="The attendant's safeguards flagged this call">Flagged: {{ call.flags | join(", ") }}</span>{% endif %}{% if call.verified_by %} {{ verified_badge(call.verified_by) }}{% endif %}</div>
 </div>
 
 <section class="tiles" aria-label="Call summary">

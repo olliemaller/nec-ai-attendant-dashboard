@@ -87,6 +87,18 @@ class SessionManager:
         )
         return self._signer.sign(payload.encode()).decode(), session
 
+    def renew(self, session: Session) -> str:
+        """The same session (same id and CSRF token, so open pages keep working) with a fresh time stamp."""
+        payload = json.dumps(
+            {"u": session.username, "c": session.csrf, "p": self._pw_fp, "s": session.sid},
+            separators=(",", ":"),
+        )
+        return self._signer.sign(payload.encode()).decode()
+
+    def needs_renewal(self, session: Session) -> bool:
+        """Past half its life: an active session is renewed, so only a dashboard left unused expires."""
+        return self._clock() - session.issued_at > self.max_age_s / 2
+
     def load(self, cookie: str | None) -> Session | None:
         if not cookie:
             return None

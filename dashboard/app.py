@@ -61,6 +61,7 @@ SECTIONS = (
     ("/messages", "Messages", "inbox"),
     ("/lists", "Contacts", "shield"),
     ("/voice", "Voice ID", "mic"),
+    ("/security", "Security log", "alert"),
     ("/learning", "Learning", "spark"),
     ("/test-call", "Test call", "phone"),
     ("/settings", "Settings", "sliders"),
@@ -121,6 +122,12 @@ NOTICES = {
     "learning-saved": "Learning settings saved.",
     "pin-removed": "PIN removed.",
     "voice-forgotten": "Voice ID deleted.",
+    "unlocked": "Unlocked: they can try their voice and PIN again now.",
+    "approval-saved": "Approval phone saved.",
+    "approval-approved": "Test approval: Approved on the phone. Nothing was unlocked.",
+    "approval-denied": "Test approval: Denied on the phone. Nothing was changed.",
+    "approval-timeout": "Test approval: no answer from the phone in time.",
+    "approval-error": "Test approval: Home Assistant couldn't send it. Check its token and the phone's app.",
     "restarting": "The engine is restarting. It's back in about 30 seconds.",
     "install-started": "The update is being installed. This page follows it.",
     "token-saved": "Token saved. The home is on.",
@@ -136,12 +143,23 @@ URL_RE = re.compile(r"https?://[^\s/]+(/\S*)?")
 STAGES = ("answered", "transfer", "message", "emergency", "ended")
 WHISPER_MODELS = ("large-v3-turbo", "large-v3", "distil-large-v3", "medium.en", "small.en")
 PIN_RE = re.compile(r"^\d{4,6}$")
+NOTIFY_RE = re.compile(r"mobile_app_[a-z0-9_]{1,80}")
+UPDATE_ENGINE = "Update the engine to 0.12.1 or later to use this."
 NOTE_NUMBER_RE = re.compile(r"\+?\d{6,15}")
 PERSON_RE = re.compile(r"^[^\x00-\x1f/\\]{1,60}$")
 # The engine's own rule for call ids (Asterisk UNIQUEIDs such as 1764999999.12).
 CALL_ID_RE = re.compile(r"^[0-9A-Za-z][0-9A-Za-z._-]{0,63}$")
 MESSAGE_ID_RE = re.compile(r"^\d{1,18}$")
 _UNSAFE_URL_CHARS = re.compile(r"[\x00-\x20\\\x7f]")
+
+
+ENGINE_NEEDED = (0, 12, 1)  # the engine this dashboard is made for; older ones lose the newest pages
+
+
+def engine_at_least(status: dict | None, want: tuple[int, ...]) -> bool | None:
+    """Whether the engine's version is at least want; None when it can't be told (e.g. unreachable)."""
+    m = re.match(r"v?(\d+)\.(\d+)(?:\.(\d+))?", str((status or {}).get("version") or ""))
+    return None if not m else tuple(int(x or 0) for x in m.groups()) >= want
 
 
 class NotAuthenticated(Exception):
@@ -185,7 +203,10 @@ def create_app(
     @contextlib.asynccontextmanager
     async def lifespan(_app: FastAPI):
         if settings.secret_key_generated:
-            log.warning("server.secret_key is not set; using a random key, so sessions end on restart")
+            log.warning(
+                "server.secret_key is not set and there is no writable data folder: using a random key, "
+                "so everyone is signed out when the dashboard restarts"
+            )
         if not book.writable:
             log.info("contacts are read-only: set server.data_dir to a writable folder to edit them")
         yield
@@ -366,6 +387,20 @@ def create_app(
             response.headers.setdefault("Cache-Control", "public, max-age=31536000, immutable")
         else:
             response.headers.setdefault("Cache-Control", "public, max-age=86400")
+        return response
+
+    @app.middleware("http")
+    async def renew_session(request: Request, call_next):
+        # Sliding sessions: using the dashboard keeps you signed in. Restarts of the engine or the dashboard
+        # never sign anyone out (the cookie is checked against server.secret_key only).
+        response = await call_next(request)
+        session = current_session(request)
+        if (
+            session is not None
+            and sessions.needs_renewal(session)
+            and not any(c.startswith(SESSION_COOKIE + "=") for c in response.headers.getlist("set-cookie"))
+        ):
+            set_session_cookie(response, sessions.renew(session))
         return response
 
     def set_session_cookie(resp: Response, cookie: str) -> None:
@@ -1299,12 +1334,31 @@ def create_app(
                 return name
         raise EngineError("Not found on the engine.", 404)
 
+    async def approval_phones() -> dict | None:
+        """The phones Home Assistant can send an approval to; None when the engine is older than 0.12.1."""
+        try:
+            got = await engine.approval_services()
+        except EngineError as exc:
+            if exc.status == 404:
+                return None
+            return {"list": [], "error": exc.message}
+        names = got.get("services") if isinstance(got.get("services"), list) else []
+        return {
+            "list": sorted({n for n in names if isinstance(n, str) and NOTIFY_RE.fullmatch(n)}),
+            "error": "",
+        }
+
+    async def voice_page_ctx() -> dict:
+        state = await voice_state()
+        if state is None:
+            return {"v": None, "s": {}, "services": None}
+        current, services = await asyncio.gather(engine.settings(), approval_phones())
+        return {"v": state, "s": model.settings(current), "services": services}
+
     @app.get("/voice", response_class=HTMLResponse)
     async def voice_page(request: Request):
         session = require_session(request)
-        state = await voice_state()
-        current = model.settings(await engine.settings()) if state is not None else {}
-        return render(request, "voice.html", session, v=state, errors={}, s=current)
+        return render(request, "voice.html", session, errors={}, **await voice_page_ctx())
 
     @app.get("/voice/state")
     async def voice_json(request: Request):
@@ -1327,8 +1381,8 @@ def create_app(
                 "voice.html",
                 session,
                 status_code=400,
-                v=state,
                 errors={"_": f"Couldn't start: {exc.message}"},
+                **await voice_page_ctx(),
             )
         return redirect(with_notice("/voice", "enrol-armed"))
 
@@ -1356,7 +1410,12 @@ def create_app(
             error = "Pick a PIN that isn't all one digit or a run like 1234."
         if error:
             return render(
-                request, "voice.html", session, status_code=400, v=state, errors={person: error}, s={}
+                request,
+                "voice.html",
+                session,
+                status_code=400,
+                errors={person: error},
+                **await voice_page_ctx(),
             )
         await engine.voice_pin(person, pin)
         log.info("voice ID: PIN set for %s", person)
@@ -1380,6 +1439,28 @@ def create_app(
                 changes[key] = value
             except ValueError:
                 errors[key] = f"{label} must be between {lo:g} and {hi:g}."
+        # Engine 0.12.1+: the clone defences and phone approval (left out for an older engine).
+        for key, kind, lo, hi, label in (
+            ("voice_challenge_rounds", int, 1, 3, "Rounds"),
+            ("voice_answer_start_within", float, 0, 5, "The time to start answering"),
+            ("approval_timeout", int, 15, 120, "The approval wait"),
+        ):
+            if (
+                key not in current or key not in form
+            ):  # a form from before these fields keeps them as they are
+                continue
+            try:
+                value = kind(str(form.get(key, "")).strip())
+                if not lo <= value <= hi:
+                    raise ValueError
+                changes[key] = value
+            except ValueError:
+                errors[key] = f"{label} must be between {lo:g} and {hi:g}."
+        # Unticked boxes send nothing, so the form says which ones it showed.
+        if "voice_two_factor" in current and "two_factor_shown" in form:
+            changes["voice_two_factor"] = [a for a in model.TWO_FACTOR if _as_bool(form, f"two_factor_{a}")]
+        if "approval_required" in current and "approval_required_shown" in form:
+            changes["approval_required"] = _as_bool(form, "approval_required")
         dial = " ".join(str(form.get("voice_enrol_dial", "")).split())
         if not DIAL_RE.fullmatch(dial):
             errors["voice_enrol_dial"] = "What a house phone dials: digits, * and #."
@@ -1390,14 +1471,14 @@ def create_app(
             if refused is None:
                 return redirect("/voice?ok=saved#security")
             errors["_"] = refused
+        ctx = await voice_page_ctx()
         return render(
             request,
             "voice.html",
             session,
             status_code=400,
-            v=await voice_state(),
             errors=errors,
-            s={**current, **changes},
+            **{**ctx, "s": {**current, **changes}},
         )
 
     @app.post("/voice/forget")
@@ -1408,6 +1489,96 @@ def create_app(
         await engine.voice_forget(person)
         log.info("voice ID: deleted for %s", person)
         return redirect(with_notice("/voice", "voice-forgotten"))
+
+    @app.post("/voice/unlock")
+    async def voice_unlock(request: Request):
+        _session, form = await require_csrf(request)
+        person = known_person(await voice_state(), str(form.get("person", "")))
+        await engine.voice_unlock(person)
+        log.info("voice ID: unlocked %s", person)
+        return redirect(with_notice("/voice", "unlocked"))
+
+    @app.post("/voice/approval")
+    async def voice_approval(request: Request):
+        """Which phone approves for a person (approval_notify), picked from Home Assistant's phones."""
+        session, form = await require_csrf(request)
+        ctx = await voice_page_ctx()
+        person = known_person(ctx["v"], str(form.get("person", "")))
+        service = str(form.get("service", ""))
+        current = ctx["s"].get("approval_notify")
+        error = ""
+        if not isinstance(current, dict) or ctx["services"] is None:
+            error = UPDATE_ENGINE
+        elif service and service not in ctx["services"]["list"]:
+            error = "Pick a phone from the list."
+        if not error:
+            targets = {k: v for k, v in current.items() if str(k).lower() != person.lower()}
+            if service:
+                targets[person] = service
+            error = await save_settings({"approval_notify": targets} if targets != current else {}) or ""
+        if error:
+            return render(request, "voice.html", session, status_code=400, errors={"_": error}, **ctx)
+        log.info("voice ID: approval phone %s for %s", "set" if service else "removed", person)
+        return redirect(with_notice("/voice", "approval-saved"))
+
+    @app.post("/voice/approval-test")
+    async def voice_approval_test(request: Request):
+        """A harmless approval request to the person's phone, through the engine's real approval path."""
+        session, form = await require_csrf(request)
+        person = known_person(await voice_state(), str(form.get("person", "")))
+        try:
+            got = await engine.approval_test(person)
+        except EngineError as exc:
+            if exc.status not in (400, 404, 409):
+                raise
+            message = UPDATE_ENGINE if exc.status == 404 else exc.message
+            return render(
+                request,
+                "voice.html",
+                session,
+                status_code=400,
+                errors={"_": f"Couldn't send the test: {message}"},
+                **await voice_page_ctx(),
+            )
+        result = got.get("result") if got.get("result") in ("approved", "denied", "timeout") else "error"
+        log.info("voice ID: test approval for %s: %s", person, result)
+        return redirect(with_notice("/voice", f"approval-{result}"))
+
+    # --- security log ------------------------------------------------------------------
+    @app.get("/security", response_class=HTMLResponse)
+    async def security_page(request: Request):
+        session = require_session(request)
+        q = request.query_params
+        kind = q.get("kind", "") if q.get("kind", "") in model.SECURITY_KINDS else ""
+        person = q.get("person", "") if PERSON_RE.match(q.get("person", "")) else ""
+        before = int(q["before"]) if MESSAGE_ID_RE.match(q.get("before", "")) else None
+        events, note = [], ""
+        try:
+            events = model.security_events(await engine.security(PAGE_SIZE + 1, before, kind, person))
+        except EngineError as exc:
+            if exc.status != 404:
+                raise
+            note = UPDATE_ENGINE
+        try:
+            state = await voice_state()
+        except EngineError:
+            state = None
+        people = [p["person"] for p in state["people"]] if state else []
+        # One more than a page says if there are older events; the next page starts after the last shown.
+        older = events[PAGE_SIZE - 1]["id"] if len(events) > PAGE_SIZE else None
+        return render(
+            request,
+            "security.html",
+            session,
+            events=events[:PAGE_SIZE],
+            note=note,
+            kinds=model.SECURITY_KINDS,
+            people=people,
+            kind=kind,
+            person=person,
+            before=before,
+            older=older,
+        )
 
     # --- learning between calls ---------------------------------------------------------
     async def learning_state() -> dict | None:
@@ -1703,6 +1874,7 @@ def create_app(
             request,
             "health.html",
             session,
+            engine_current=engine_at_least(status, ENGINE_NEEDED),
             install=install,
             status=status,
             error=error,
@@ -1934,6 +2106,9 @@ def create_app(
     async def ws_events(ws: WebSocket):
         session = sessions.load(ws.cookies.get(SESSION_COOKIE))
         if session is None or not same_origin(ws):
+            # Accept first: a close before accepting is an HTTP 403 that the browser reports as code 1006, so
+            # the page would keep reconnecting instead of showing "Signed out".
+            await ws.accept()
             await ws.close(code=4401)
             return
         await ws.accept()

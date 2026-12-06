@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import icon %}
+{% from "_macros.html" import icon, verified_badge %}
 {% block title %}Voice ID{% endblock %}
 {% block content %}
 <div class="page-head">
@@ -22,13 +22,15 @@
 {% endif %}
 
 {% set e = v.enrolment %}
+{% set st_ = s if s is defined and s else {} %}
+{% set phones_ = services if services is defined else none %}
 {% if e and e.state in ("waiting", "in_call") %}
 <section class="card enrol" id="enrolment" aria-labelledby="enrol-title" data-voice-poll>
   <div class="card__head">
     <div>
       <h2 id="enrol-title">{{ icon("mic") }} <span>Setting up <bdi>{{ e.person }}</bdi></span></h2>
       {% if e.state == "waiting" %}
-      <p class="muted">Pick up {{ e.person }}'s phone (extension {{ e.extension }}) and dial <strong class="mono">{{ e.dial }}</strong>{% if e.code %}, or from a mobile, call the house and ask for voice setup. When the attendant asks, type this code:{% else %}.{% endif %}</p>
+      <p class="muted">Pick up {{ e.person }}'s phone (extension {{ e.extension }}) and dial <strong class="mono">{{ e.dial }}</strong>{% if e.code %}, or call the house from your mobile before {{ e.expires_at | clock }}: you'll go straight to set-up. When the attendant asks, type this code:{% else %}.{% endif %}</p>
       {% if e.code %}<p class="enrol__code mono" aria-label="Set-up code">{{ e.code }}</p>{% endif %}
       <p class="small muted">Waits until {{ e.expires_at | clock }}.</p>
       {% else %}
@@ -56,7 +58,9 @@
   <div class="card__head">
     <div>
       <h2 id="people-title">{{ icon("user") }} People</h2>
-      <p class="muted">Set up: press the button, then dial {{ v.dial }} from that person's phone, type the code shown and repeat six sentences. From a mobile, once the house phone is set up: press the button, call the house, ask for voice setup, then type the code. This adds a second voiceprint and keeps the house-phone one. Only a voiceprint (a list of numbers) is kept, never the recording.</p>
+      {% set minutes = (v.enrol_minutes or st_.get("voice_enrol_minutes") or 3) | int %}
+      <p class="muted">Set up: press the button, then dial {{ v.dial }} from that person's house phone, type the code shown and repeat six sentences.</p>
+      <p class="muted">From a mobile: press the button, then call the house from your mobile within {{ minutes }} minute{{ "" if minutes == 1 else "s" }}; you'll go straight to set-up. Type the code shown when the attendant asks. (Straight to set-up works from a number on the Always put through list; from any other number, ask for voice setup.) This adds a second voiceprint and keeps the house-phone one. Only a voiceprint (a list of numbers) is kept, never the recording.</p>
     </div>
   </div>
   {% if v.people %}
@@ -71,8 +75,12 @@
           {% if p.enrolled %}<span class="badge badge--good">Voice set up {{ p.enrolled_at | datetime("%-d %b %Y") }}</span>{% else %}<span class="badge badge--neutral">No voice ID</span>{% endif %}
           {% if p.pass_mark is not none %}<span class="badge badge--neutral" title="The score this person's voice must reach">Pass mark {{ "%.2f" | format(p.pass_mark) }}</span>{% endif %}
           {% if p.pin_set %}<span class="badge badge--good">PIN set</span>{% else %}<span class="badge badge--neutral">No PIN</span>{% endif %}
-          {% if p.locked %}<span class="badge badge--bad" title="Too many failed checks in the last hour">Locked for now</span>{% endif %}
+          {% if v.current %}
+          {% if p.locks.voice %}<span class="badge badge--bad" title="Too many failed voice checks in the last hour">Voice locked</span>{% endif %}
+          {% if p.locks.pin %}<span class="badge badge--bad" title="Too many wrong PINs in the last hour">PIN locked</span>{% endif %}
+          {% elif p.locked %}<span class="badge badge--bad" title="Too many failed checks in the last hour">Locked for now</span>{% endif %}
         </span>
+        {% if v.current %}<span class="muted small">{% if p.approve_on %}Approve on: <span class="mono">{{ p.approve_on }}</span>{% else %}No phone set for approval{% endif %}</span>{% endif %}
       </span>
       <span class="voice-person__actions">
         <form method="post" action="/voice/enrol">
@@ -80,6 +88,13 @@
           <input type="hidden" name="person" value="{{ p.person }}">
           <button class="button{% if not p.enrolled %} button--primary{% endif %}" type="submit"{% if not v.model_ok or (e and e.state in ("waiting", "in_call")) %} disabled{% endif %}>{{ icon("mic") }} {{ "Redo voice" if p.enrolled else "Set up voice" }}</button>
         </form>
+        {% if v.current and (p.locks.voice or p.locks.pin) %}
+        <form method="post" action="/voice/unlock" data-confirm="Let {{ p.person }} try their voice and PIN again now?">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="person" value="{{ p.person }}">
+          <button class="button" type="submit">{{ icon("refresh") }} Unlock</button>
+        </form>
+        {% endif %}
         {% if p.enrolled or p.pin_set %}
         <form method="post" action="/voice/forget" data-confirm="Delete {{ p.person }}'s voice ID and PIN?">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -114,6 +129,55 @@
         </form>
         {% endif %}
       </details>
+      {% if phones_ is not none %}
+      <details class="voice-pin">
+        <summary>Phone approval{% if p.approve_on %}: {{ p.approve_on[11:] | replace("_", " ") }}{% endif %}</summary>
+        <p class="field__help">When {{ p.person }} rings from outside and asks for something that needs voice and PIN, their phone gets an Approve / Deny notification too. A cloned voice can't tap Approve on {{ p.person }}'s phone.</p>
+        {% if phones_.error %}<p class="field__error" role="alert">Couldn't list the phones: {{ phones_.error }}</p>{% endif %}
+        <form method="post" action="/voice/approval" class="contact-add">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="person" value="{{ p.person }}">
+          <div class="field">
+            <label for="approve-{{ loop.index }}">Approve on</label>
+            <select id="approve-{{ loop.index }}" name="service">
+              <option value="">No phone</option>
+              {% for svc in phones_.list %}<option value="{{ svc }}"{% if svc == p.approve_on %} selected{% endif %}>{{ svc[11:] | replace("_", " ") }} ({{ svc }})</option>{% endfor %}
+              {% if p.approve_on and p.approve_on not in phones_.list %}<option value="{{ p.approve_on }}" selected>{{ p.approve_on }} (not in Home Assistant now)</option>{% endif %}
+            </select>
+          </div>
+          <button class="button button--primary" type="submit">{{ icon("check") }} Save</button>
+        </form>
+        {% if p.approve_on %}
+        <form method="post" action="/voice/approval-test">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="person" value="{{ p.person }}">
+          <button class="button button--small" type="submit">{{ icon("phone") }} Send test approval</button>
+          <span class="muted small">Waits up to {{ st_.get("approval_timeout", 45) }} s for a tap. Nothing is unlocked either way.</span>
+        </form>
+        {% endif %}
+      </details>
+      {% endif %}
+      {% if p.recent_checks %}
+      <details class="voice-pin">
+        <summary>Last {{ p.recent_checks | length }} check{{ "" if p.recent_checks | length == 1 else "s" }}</summary>
+        <div class="table-scroll">
+          <table class="table">
+            <thead><tr><th scope="col">When</th><th scope="col">Check</th><th scope="col" class="num">Score / pass mark</th><th scope="col">Result</th><th scope="col">Confirmed by</th></tr></thead>
+            <tbody>
+              {% for c in p.recent_checks %}
+              <tr>
+                <td>{% if c.call_id %}<a href="/calls/{{ c.call_id | urlencode }}">{{ c.time | datetime }}</a>{% else %}{{ c.time | datetime }}{% endif %}</td>
+                <td class="nowrap">{{ {"voice": "Voice", "pin": "PIN", "enrol": "Set-up"}[c.kind] }}{% if c.round %} <span class="muted small">round {{ c.round }}</span>{% endif %}</td>
+                <td class="num mono">{{ "%.2f" | format(c.score) if c.score is not none else "—" }}{% if c.kind == "voice" and c.score is not none and p.pass_mark is not none %} / {{ "%.2f" | format(p.pass_mark) }}{% endif %}</td>
+                <td>{% if c.passed %}<span class="badge badge--good">Passed</span>{% else %}<span class="badge badge--bad">Failed</span>{% endif %} <span class="muted small">{{ c.detail }}</span></td>
+                <td>{{ verified_badge(c.verified_by) if c.verified_by else "—" }}</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </details>
+      {% endif %}
     </li>
     {% endfor %}
   </ul>
@@ -122,7 +186,7 @@
   {% endif %}
 </section>
 
-{% set st = s if s is defined and s else {} %}
+{% set st = st_ %}
 {% if "voice_threshold" in st %}
 <section class="card" id="security" aria-labelledby="security-title">
   <div class="card__head"><div><h2 id="security-title">{{ icon("shield") }} <span>Security settings</span></h2>
@@ -154,19 +218,66 @@
         {% if errors.get("voice_enrol_dial") %}<p class="field__error" role="alert">{{ errors.voice_enrol_dial }}</p>{% endif %}
       </div>
     </div>
+    {% if "voice_two_factor" in st %}
+    <fieldset class="field">
+      <legend>Needs voice AND PIN on the same call</legend>
+      <input type="hidden" name="two_factor_shown" value="1">
+      {% for key, label, help in (("house", "House control", "Lights, heating and the like from an outside phone."), ("messages", "Hearing messages", "Even from a number on the Always put through list."), ("who_is_home", "Who's home", "It tells a caller whether the house is empty.")) %}
+      <div><label class="check"><input type="checkbox" name="two_factor_{{ key }}" value="on"{% if key in st.voice_two_factor %} checked{% endif %}> {{ label }} <span class="muted small">{{ help }}</span></label></div>
+      {% endfor %}
+      <p class="field__help">Ticked: a PIN standing in for a voice that just missed isn't enough. Safer against a cloned voice; if your voice often just misses from your mobile, you'll be asked to try the words again.</p>
+    </fieldset>
+    {% endif %}
+    <div class="field-row">
+      {% if "voice_challenge_rounds" in st %}
+      <div class="field">
+        <label for="voice_challenge_rounds">Rounds of words</label>
+        <input id="voice_challenge_rounds" name="voice_challenge_rounds" type="number" min="1" max="3" step="1" inputmode="numeric" value="{{ st.voice_challenge_rounds }}" aria-describedby="rounds-help">
+        <p class="field__help" id="rounds-help">2 rounds: harder for a cloned voice, a little slower for you. 1 is quickest; 3 is the strictest. Normal: 2.</p>
+        {% if errors.get("voice_challenge_rounds") %}<p class="field__error" role="alert">{{ errors.voice_challenge_rounds }}</p>{% endif %}
+      </div>
+      {% endif %}
+      {% if "voice_answer_start_within" in st %}
+      <div class="field">
+        <label for="voice_answer_start_within">Start answering within (seconds)</label>
+        <input id="voice_answer_start_within" name="voice_answer_start_within" type="number" min="0" max="5" step="0.1" inputmode="decimal" value="{{ st.voice_answer_start_within }}" aria-describedby="start-help">
+        <p class="field__help" id="start-help">A clone takes seconds to make each answer; you just answer. Shorter stops more clones but a slow start fails the check. 0 turns it off. Normal: 2.</p>
+        {% if errors.get("voice_answer_start_within") %}<p class="field__error" role="alert">{{ errors.voice_answer_start_within }}</p>{% endif %}
+      </div>
+      {% endif %}
+    </div>
+    <div class="field-row">
+      {% if "approval_timeout" in st %}
+      <div class="field">
+        <label for="approval_timeout">Wait for a phone approval (seconds)</label>
+        <input id="approval_timeout" name="approval_timeout" type="number" min="15" max="120" step="1" inputmode="numeric" value="{{ st.approval_timeout }}" aria-describedby="wait-help">
+        <p class="field__help" id="wait-help">How long the caller waits in silence for a tap on Approve. Longer gives you time to find your phone; no answer means no. Normal: 45.</p>
+        {% if errors.get("approval_timeout") %}<p class="field__error" role="alert">{{ errors.approval_timeout }}</p>{% endif %}
+      </div>
+      {% endif %}
+      {% if "approval_required" in st %}
+      <div class="field">
+        <input type="hidden" name="approval_required_shown" value="1">
+        <label class="check"><input type="checkbox" name="approval_required" value="on"{% if st.approval_required %} checked{% endif %}> Phone approval required</label>
+        <p class="field__help">On: someone with no approval phone set can't do the voice-and-PIN things from an outside phone at all. Safest, but set a phone for everyone first. Off: they still can with voice and PIN.</p>
+      </div>
+      {% endif %}
+    </div>
     <div class="form-actions"><button class="button button--primary" type="submit">{{ icon("check") }} Save</button></div>
   </form>
 </section>
 {% endif %}
+{% if not v.current %}<p class="alert alert--info">Phone approval, unlocking and each person's last checks need engine 0.12.1 or later. Update the engine on the Health page.</p>{% endif %}
 
 <div class="grid grid--two">
   <section class="card" aria-labelledby="how-title">
     <div class="card__head"><h2 id="how-title">{{ icon("shield") }} How a check works</h2></div>
     <ol class="steps">
-      <li>You ring and say who you are. The attendant asks you to repeat six random words straight away, different every time, so a recording of you won't work.</li>
+      <li>You ring and say who you are. The attendant asks you to repeat six random words straight away, different every time, so a recording of you won't work{% if v.rounds and v.rounds > 1 %}, then {{ v.rounds - 1 }} more round{{ "" if v.rounds == 2 else "s" }} of fresh words{% endif %}{% if v.answer_start_within %}. You must start answering within {{ v.answer_start_within }} s{% endif %}.</li>
       <li>Your voice must reach your own pass mark (at least {{ "%.2f" | format(v.threshold) if v.threshold is not none else "—" }}, higher if your set-up sentences matched closely), sound more like you than anyone else set up in the house, and the words must be right. A failed check is sent to your phone.</li>
       <li>Then it can read your messages, from a number on your contacts list. From any other number, and for anything in the house, it also asks for your PIN on the keypad.</li>
-      <li>Locks, alarms, garage and gates stay off limits on the phone, whoever calls. Three failed checks in an hour stop checks for that person until the hour is up.</li>
+      <li>With an approval phone set, those things also need a tap on Approve on your phone.</li>
+      <li>Locks, alarms, garage and gates stay off limits on the phone, whoever calls. {{ v.max_fails if v.current else "Three" }} failed checks in an hour stop checks for that person until the hour is up{% if v.current %}, or until you press Unlock here{% endif %}.</li>
     </ol>
   </section>
   <section class="card" aria-labelledby="checks-title">

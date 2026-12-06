@@ -75,7 +75,7 @@ def test_password_change_signs_the_app_out(make_client):
 
 def test_status_and_live(client, bearer):
     status = client.get("/api/app/status", headers=bearer).json()
-    assert status["ok"] and status["status"]["version"] == "0.1.0-mock"
+    assert status["ok"] and status["status"]["version"] == "0.12.1-mock"
     assert isinstance(status["new_messages"], int) and status["api_ms"] >= 0
     live = client.get("/api/app/live", headers=bearer).json()
     assert live["ok"] and isinstance(live["recent"], list)

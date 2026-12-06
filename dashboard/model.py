@@ -92,11 +92,20 @@ def call(raw: Any, now: float | None = None) -> dict[str, Any] | None:
         "recording": raw.get("recording") is True,
         "allowlisted": raw.get("allowlisted") is True,
         "flags": [text(f, 40) for f in flags[:10]],
+        "verified_by": verified_by(raw.get("verified_by")),
     }
     if "turns" in raw:
         turns = raw.get("turns") if isinstance(raw.get("turns"), list) else []
         out["turns"] = [t for t in (turn(x) for x in turns) if t is not None]
     return out
+
+
+VERIFIED_RE = re.compile(r"(voice|pin|voice\+pin)(\+app)?")
+
+
+def verified_by(value: Any) -> str:
+    """How a household caller was confirmed (engine 0.12.1+): voice, pin, voice+pin, each maybe +app."""
+    return value if isinstance(value, str) and VERIFIED_RE.fullmatch(value) else ""
 
 
 def calls(raw: Any, now: float | None = None) -> list[dict[str, Any]]:
@@ -384,6 +393,12 @@ def voice(raw: Any) -> dict[str, Any]:
                 "pin_set": bool(p.get("pin_set")),
                 "locked": bool(p.get("locked")),
                 "phones": phones(p),
+                # Engine 0.12.1+: which check is locked, the phone that approves, the last 10 checks.
+                "locks": {k: bool((p.get("locks") or {}).get(k)) for k in ("voice", "pin")}
+                if isinstance(p.get("locks"), dict)
+                else {"voice": bool(p.get("locked")), "pin": False},
+                "approve_on": notify_service(p.get("approve_on")),
+                "recent_checks": [c for c in map(check, p.get("recent_checks") or []) if c][:10],
             }
         )
     enrolment = None
@@ -401,21 +416,8 @@ def voice(raw: Any) -> dict[str, Any]:
             "total": total,
             "expires_at": text(e.get("expires_at"), 40),
         }
-    checks = []
-    for c in raw.get("checks") or []:
-        if not isinstance(c, dict) or c.get("kind") not in CHECK_KINDS:
-            continue
-        checks.append(
-            {
-                "time": text(c.get("time"), 40),
-                "person": text(c.get("person"), 60),
-                "kind": c["kind"],
-                "score": number(c.get("score")),
-                "passed": bool(c.get("passed")),
-                "detail": text(c.get("detail"), 200),
-                "call_id": text(c.get("call_id"), 64),
-            }
-        )
+    checks = [c for c in map(check, raw.get("checks") or []) if c]
+    two_factor = raw.get("two_factor")
     return {
         "model": text(raw.get("model"), 120),
         "model_ok": bool(raw.get("model_ok")),
@@ -425,7 +427,76 @@ def voice(raw: Any) -> dict[str, Any]:
         "people": people,
         "enrolment": enrolment,
         "checks": checks,
+        # Engine 0.12.1+ (None/[] before): the clone defences in force.
+        "current": isinstance(two_factor, list),
+        "rounds": integer(raw.get("rounds"), 1) if raw.get("rounds") is not None else None,
+        "answer_start_within": number(raw.get("answer_start_within")),
+        "two_factor": [a for a in TWO_FACTOR if isinstance(two_factor, list) and a in two_factor],
+        "max_fails": integer(raw.get("max_fails"), 3),
+        "enrol_minutes": number(raw.get("enrol_minutes")),
     }
+
+
+TWO_FACTOR = ("house", "messages", "who_is_home")
+NOTIFY_RE = re.compile(r"[a-z0-9_]{1,80}")
+
+
+def notify_service(value: Any) -> str:
+    value = value.removeprefix("notify.") if isinstance(value, str) else ""
+    return value if NOTIFY_RE.fullmatch(value) else ""
+
+
+def check(c: Any) -> dict[str, Any] | None:
+    """One voice ID check: voice, PIN or set-up, with its round and how the call was verified (0.12.1+)."""
+    if not isinstance(c, dict) or c.get("kind") not in CHECK_KINDS:
+        return None
+    rnd = integer(c.get("round"), 0)
+    return {
+        "time": text(c.get("time"), 40),
+        "person": text(c.get("person"), 60),
+        "kind": c["kind"],
+        "score": number(c.get("score")),
+        "passed": bool(c.get("passed")),
+        "detail": text(c.get("detail"), 200),
+        "call_id": text(c.get("call_id"), 64),
+        "round": rnd if rnd > 0 else None,
+        "verified_by": verified_by(c.get("verified_by")),
+    }
+
+
+SECURITY_KINDS = {
+    "voice_failed": "Voice check failed",
+    "pin_failed": "Wrong PIN",
+    "lockout": "Locked out",
+    "pin_fallback": "Passed by PIN",
+    "house_control": "House control",
+    "approval_denied": "Denied on phone",
+    "approval_timeout": "Phone didn't answer",
+    "unlocked": "Unlocked",
+    "settings_changed": "Security settings changed",
+}
+
+
+def security_event(e: Any) -> dict[str, Any] | None:
+    """A security event from the log or the live feed. The caller is already masked by the engine; anything
+    that still looks like a whole number is cut to its last 3 digits here too."""
+    if not isinstance(e, dict) or not text(e.get("kind"), 40):
+        return None
+    caller = re.sub(r"\D", "", text(e.get("caller"), 32))
+    return {
+        "id": integer(e.get("id"), 0) or None,
+        "time": text(e.get("time"), 40),
+        "kind": text(e.get("kind"), 40),
+        "label": SECURITY_KINDS.get(e.get("kind"), text(e.get("kind"), 40).replace("_", " ")),
+        "person": text(e.get("person"), 60),
+        "call_id": text(e.get("call_id"), 64),
+        "caller": f"***{caller[-3:]}" if caller else "",
+        "action": text(e.get("action"), 120),
+    }
+
+
+def security_events(raw: Any) -> list[dict[str, Any]]:
+    return [e for e in map(security_event, raw if isinstance(raw, list) else []) if e]
 
 
 INSTALL_STATES = ("idle", "queued", "running", "done", "failed")
