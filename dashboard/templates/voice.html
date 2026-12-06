@@ -134,7 +134,7 @@
         <summary>Phone approval{% if p.approve_on %}: {{ p.approve_on[11:] | replace("_", " ") }}{% endif %}</summary>
         <p class="field__help">When {{ p.person }} rings from outside and asks for something that needs voice and PIN, their phone gets an Approve / Deny notification too. A cloned voice can't tap Approve on {{ p.person }}'s phone.</p>
         {% if phones_.error %}<p class="field__error" role="alert">Couldn't list the phones: {{ phones_.error }}</p>{% endif %}
-        <form method="post" action="/voice/approval" class="contact-add">
+        <form method="post" action="/voice/approval" class="contact-add contact-add--one">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
           <input type="hidden" name="person" value="{{ p.person }}">
           <div class="field">
@@ -166,7 +166,7 @@
             <tbody>
               {% for c in p.recent_checks %}
               <tr>
-                <td>{% if c.call_id %}<a href="/calls/{{ c.call_id | urlencode }}">{{ c.time | datetime }}</a>{% else %}{{ c.time | datetime }}{% endif %}</td>
+                <td class="nowrap">{% if c.call_id %}<a href="/calls/{{ c.call_id | urlencode }}">{{ c.time | datetime }}</a>{% else %}{{ c.time | datetime }}{% endif %}</td>
                 <td class="nowrap">{{ {"voice": "Voice", "pin": "PIN", "enrol": "Set-up"}[c.kind] }}{% if c.round %} <span class="muted small">round {{ c.round }}</span>{% endif %}</td>
                 <td class="num mono">{{ "%.2f" | format(c.score) if c.score is not none else "—" }}{% if c.kind == "voice" and c.score is not none and p.pass_mark is not none %} / {{ "%.2f" | format(p.pass_mark) }}{% endif %}</td>
                 <td>{% if c.passed %}<span class="badge badge--good">Passed</span>{% else %}<span class="badge badge--bad">Failed</span>{% endif %} <span class="muted small">{{ c.detail }}</span></td>
@@ -228,6 +228,7 @@
       <p class="field__help">Ticked: a PIN standing in for a voice that just missed isn't enough. Safer against a cloned voice; if your voice often just misses from your mobile, you'll be asked to try the words again.</p>
     </fieldset>
     {% endif %}
+    {% if "voice_challenge_rounds" in st or "voice_answer_start_within" in st %}
     <div class="field-row">
       {% if "voice_challenge_rounds" in st %}
       <div class="field">
@@ -246,6 +247,8 @@
       </div>
       {% endif %}
     </div>
+    {% endif %}
+    {% if "approval_timeout" in st or "approval_required" in st %}
     <div class="field-row">
       {% if "approval_timeout" in st %}
       <div class="field">
@@ -263,6 +266,7 @@
       </div>
       {% endif %}
     </div>
+    {% endif %}
     <div class="form-actions"><button class="button button--primary" type="submit">{{ icon("check") }} Save</button></div>
   </form>
 </section>
@@ -284,16 +288,14 @@
     <div class="card__head"><h2 id="checks-title">{{ icon("list") }} Recent checks</h2></div>
     {% if v.checks %}
     <div class="table-scroll">
-      <table class="table">
-        <thead><tr><th scope="col">When</th><th scope="col">Who</th><th scope="col">Check</th><th scope="col" class="num">Score</th><th scope="col">Result</th></tr></thead>
+      <table class="table table--checks">
+        <thead><tr><th scope="col">When</th><th scope="col">Who and check</th><th scope="col">Result</th></tr></thead>
         <tbody>
           {% for c in v.checks %}
           <tr>
-            <td>{{ c.time | datetime }}</td>
-            <td><bdi>{{ c.person }}</bdi></td>
-            <td class="nowrap">{{ {"voice": "Voice", "pin": "PIN", "enrol": "Set-up"}[c.kind] }}</td>
-            <td class="num mono">{{ "%.2f" | format(c.score) if c.score is not none else "—" }}</td>
-            <td>{% if c.passed %}<span class="badge badge--good">Passed</span>{% else %}<span class="badge badge--bad" title="{{ c.detail }}">Failed</span>{% endif %} <span class="muted small">{{ c.detail }}</span></td>
+            <td class="nowrap">{{ c.time | datetime }}</td>
+            <td><span class="stack-xs"><bdi>{{ c.person }}</bdi><span class="muted small">{{ {"voice": "Voice", "pin": "PIN", "enrol": "Set-up"}[c.kind] }}{% if c.score is not none %} · <span class="mono">{{ "%.2f" | format(c.score) }}</span>{% endif %}</span></span></td>
+            <td><span class="stack-xs">{% if c.passed %}<span class="badge badge--good">Passed</span>{% else %}<span class="badge badge--bad">Failed</span>{% endif %}{% if c.detail %}<span class="muted small">{{ c.detail }}</span>{% endif %}</span></td>
           </tr>
           {% endfor %}
         </tbody>

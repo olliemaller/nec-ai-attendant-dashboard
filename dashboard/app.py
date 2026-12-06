@@ -135,6 +135,8 @@ NOTICES = {
     "home-saved": "Home saved.",
     "home-removed": "Home removed.",
 }
+# Notices that report something that didn't work: shown in the warning colour, not as a success.
+WARN_NOTICES = {"approval-timeout", "approval-error"}
 EXT_RE = re.compile(r"\d{2,6}")
 KEY_RE = re.compile(r"[a-z][a-z0-9_]{0,31}")
 WORD_RE = re.compile(r"[A-Za-z][A-Za-z'-]{0,39}")
@@ -276,13 +278,15 @@ def create_app(
         return value if value in {"light", "dark", "auto"} else "auto"
 
     def render(request: Request, name: str, session: Session | None, status_code=200, **ctx):
-        notice = NOTICES.get(request.query_params.get("ok", ""))
+        ok = request.query_params.get("ok", "")
+        notice = NOTICES.get(ok)
         context = {
             "request": request,
             "session": session,
             "csrf_token": session.csrf if session else "",
             "theme": theme(request),
             "notice": notice,
+            "notice_warn": ok in WARN_NOTICES,
             "path": request.url.path,
             "contacts_writable": book.writable,
             **ctx,
@@ -1573,6 +1577,8 @@ def create_app(
             events=events[:PAGE_SIZE],
             note=note,
             kinds=model.SECURITY_KINDS,
+            detail_labels=model.SECURITY_DETAIL_LABELS,
+            timezone=settings.timezone,
             people=people,
             kind=kind,
             person=person,

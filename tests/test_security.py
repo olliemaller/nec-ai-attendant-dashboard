@@ -85,6 +85,9 @@ def test_test_approval(authed, mock_engine, result, notice):
     resp = post(authed, "/voice/approval-test", person="Alex")
     assert resp.status_code == 303 and resp.headers["location"] == f"/voice?ok={notice}"
     assert "Nothing was unlocked" in authed.get("/voice?ok=approval-approved").text
+    # 0.11.1: no answer or an error isn't shown as a success.
+    warn = 'class="notice notice--warn"' in authed.get(resp.headers["location"]).text
+    assert warn == (notice in ("approval-timeout", "approval-error"))
 
 
 def test_test_approval_without_a_phone(authed):
@@ -203,6 +206,8 @@ def test_an_older_engine_gets_a_short_note(make_client):
     assert "Locked for now" in voice.text  # the older single lock badge
     log = client.get("/security")
     assert log.status_code == 200 and "Update the engine to 0.12.1 or later" in log.text
+    assert 'id="security-conn"' not in log.text  # no live feed, so no "Connecting…" that never connects
+    assert "Wait for a phone approval" not in voice.text and 'name="approval_required"' not in voice.text
     resp = client.post(
         "/voice/settings",
         data={
@@ -281,3 +286,48 @@ def test_an_engine_restart_never_signs_you_out(make_client):
     resp = down.get("/health", follow_redirects=False)
     assert resp.status_code == 200 and "Unreachable" in resp.text
     assert down.get("/api/status").status_code == 502  # the pill says offline; the page doesn't go to /login
+
+
+def test_sweep_0_11_1_layout(authed):
+    """0.11.1 visual sweep: the security log lines up with the call list, and the voice forms fit."""
+    page = authed.get("/security").text
+    assert 'class="filters filters--short card"' in page and 'class="filters__actions"' in page
+    assert 'class="table table--events"' in page and '<td data-label="When" class="nowrap">' in page
+    voice = authed.get("/voice").text
+    assert 'class="contact-add contact-add--one"' in voice  # the phone picker's Save stays button-sized
+    css = authed.get("/static/app.css").text
+    assert "input:not([type])" in css  # inputs without a type are text fields and get the same look
+    assert ".card--flush > .list__empty" in css and ".voice-pin { flex-basis: 100%; min-width: 0; }" in css
+
+
+def test_security_detail_in_words(authed, mock_engine):
+    """0.11.1: the detail doesn't repeat the badge in code form; setting names use the page's labels."""
+    assert (
+        model.security_detail("unlocked", "unlocked") == ""
+        and model.security_detail("voice_failed", "verify") == ""
+    )
+    assert model.security_detail("unlocked", "voice, pin") == "Voice, PIN"
+    assert model.security_detail("settings_changed", "approval_notify,voice_two_factor") == (
+        "Approval phone, Needs voice AND PIN"
+    )
+    assert model.security_detail("house_control", "turn on the porch light") == "turn on the porch light"
+    state = mock_engine.state.mock
+    state.security_event("pin_fallback", "Sam", "pin_fallback")
+    rows = authed.get("/security").text.split('id="security-rows"')[1].split(">", 1)[1].split("</tbody>")[0]
+    assert "pin_fallback" not in rows and "approval_notify" not in rows and "verify" not in rows
+    assert "Approval phone" in rows and "turn on the porch light" in rows
+
+
+def test_recent_checks_fit_their_card(authed):
+    """0.11.1: Recent checks has three columns so it fits its half-width card."""
+    card = authed.get("/voice").text.split('id="checks-title"')[1].split("</section>")[0]
+    assert card.count('<th scope="col"') == 3 and 'Voice · <span class="mono">0.33</span>' in card
+
+
+def test_live_security_rows_match_the_page(authed):
+    """0.11.1: a live row shows its time like the page (dashboard timezone), with no dash before the badge."""
+    page = authed.get("/security").text
+    assert 'data-tz="Australia/Melbourne"' in page
+    js = authed.get("/static/security.js").text
+    assert "toLocaleString" not in js and "rows.dataset.tz" in js and 'hourCycle: "h23"' in js
+    assert 'what.textContent = ""' in js

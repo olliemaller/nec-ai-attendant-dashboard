@@ -477,6 +477,32 @@ SECURITY_KINDS = {
 }
 
 
+# The words the security log uses for the engine's codes in an event's detail: which lock, and which
+# security setting changed (the labels the Voice ID page gives them).
+SECURITY_DETAIL_LABELS = {
+    "voice": "Voice",
+    "pin": "PIN",
+    "voice_two_factor": "Needs voice AND PIN",
+    "voice_challenge_rounds": "Rounds of words",
+    "voice_answer_start_within": "Start answering within",
+    "voice_threshold": "Match level",
+    "voice_max_fails": "Failed checks before a lock",
+    "approval_notify": "Approval phone",
+    "approval_required": "Phone approval required",
+    "approval_timeout": "Wait for a phone approval",
+}
+CODE_RE = re.compile(r"[a-z_]+(, ?[a-z_]+)*")
+
+
+def security_detail(kind: str, action: str) -> str:
+    """The detail worth showing: nothing when it only repeats the kind, codes as words, free text as is."""
+    if action in (kind, "verify"):
+        return ""
+    if not CODE_RE.fullmatch(action):
+        return action  # e.g. what a caller asked the house to do
+    return ", ".join(SECURITY_DETAIL_LABELS.get(c, c.replace("_", " ")) for c in re.split(r", ?", action))
+
+
 def security_event(e: Any) -> dict[str, Any] | None:
     """A security event from the log or the live feed. The caller is already masked by the engine; anything
     that still looks like a whole number is cut to its last 3 digits here too."""
@@ -491,7 +517,7 @@ def security_event(e: Any) -> dict[str, Any] | None:
         "person": text(e.get("person"), 60),
         "call_id": text(e.get("call_id"), 64),
         "caller": f"***{caller[-3:]}" if caller else "",
-        "action": text(e.get("action"), 120),
+        "action": security_detail(text(e.get("kind"), 40), text(e.get("action"), 120)),
     }
 
 
