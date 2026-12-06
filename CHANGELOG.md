@@ -4,6 +4,30 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.11.1] - 2026-12-06
+
+Fixes from a visual check of every page in a browser, at desktop and phone widths, in both themes and with
+large text. No new features.
+
+### Fixed
+
+- **Security log**: "Nothing here yet." lines up with the column headings instead of touching the card's edge.
+  The filter's Show button matches the Calls page (same height and style as the fields). The time no longer
+  wraps onto three lines. On phones each event is a short card, like the call list, instead of a table you
+  have to scroll sideways. With an older engine, the "Connecting…" badge that never connected is gone.
+- **Voice ID**: on phones the page no longer zooms out (a person's last checks made it wider than the
+  screen). The phone picker's Save button is button-sized instead of half the card wide. "Needs voice AND
+  PIN" sits in the card like the other settings instead of in a grey box. With an older engine there is no
+  empty gap above Save. Both paragraphs under People use the same text size. Test approvals that got no
+  answer or couldn't be sent show as a warning instead of a green tick.
+- **Text fields without a type** (what a house phone dials, the AI model address and name, other homes,
+  household and directory names) now look like every other field, in light and dark, instead of the
+  browser's plain box.
+- **Large text**: the call list scrolls sideways inside its card instead of cutting off columns and making
+  the whole page scroll; Health's labels wrap instead of pushing values out of the card; the phone tab bar
+  shortens long labels instead of growing wider than the screen.
+- Health: a little room between the versions and "Last checked".
+
 ## [0.11.0] - 2026-12-06
 
 Made for engine 0.12.1 or later. With an older engine the new parts show a short "update the engine" note.

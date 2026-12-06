@@ -73,8 +73,8 @@
   {% endif %}
   <main id="main" class="{% block main_class %}page{% endblock %}" tabindex="-1">
     {% if notice %}
-    <div class="notice" role="status">
-      <svg class="icon" aria-hidden="true"><use href="/static/icons.svg?v={{ asset_v }}#check"/></svg>
+    <div class="notice{% if notice_warn %} notice--warn{% endif %}" role="status">
+      <svg class="icon" aria-hidden="true"><use href="/static/icons.svg?v={{ asset_v }}#{{ 'alert' if notice_warn else 'check' }}"/></svg>
       <span>{{ notice }}</span>
     </div>
     {% endif %}

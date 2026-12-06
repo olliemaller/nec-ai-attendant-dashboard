@@ -7,13 +7,13 @@
     <h1>Security log</h1>
     <p class="muted">Failed voice checks, wrong PINs, lockouts, phone approvals, house control from outside phones and changes to the security settings. Callers show their last 3 digits only.</p>
   </div>
-  <span class="conn" id="security-conn" data-state="connecting"><span class="conn__dot" aria-hidden="true"></span><span class="conn__text">Connecting…</span></span>
+  {% if not note %}<span class="conn" id="security-conn" data-state="connecting"><span class="conn__dot" aria-hidden="true"></span><span class="conn__text">Connecting…</span></span>{% endif %}
 </div>
 
 {% if note %}
 <section class="card"><p class="alert alert--info">{{ note }}</p></section>
 {% else %}
-<form class="filters card" method="get" action="/security" role="search" aria-label="Filter the security log" data-autosubmit>
+<form class="filters filters--short card" method="get" action="/security" role="search" aria-label="Filter the security log" data-autosubmit>
   <div class="field">
     <label for="kind">What</label>
     <select id="kind" name="kind">
@@ -28,17 +28,19 @@
       {% for p in people %}<option value="{{ p }}"{% if p == person %} selected{% endif %}>{{ p }}</option>{% endfor %}
     </select>
   </div>
-  <button class="button" type="submit">{{ icon("search") }} Show</button>
+  <div class="filters__actions">
+    <button class="button button--primary" type="submit">{{ icon("search") }} Show</button>
+  </div>
 </form>
 
 <section class="card card--flush" aria-label="Security events">
   <div class="table-scroll">
-    <table class="table">
+    <table class="table table--events">
       <thead><tr><th scope="col">When</th><th scope="col">What</th><th scope="col">Who</th><th scope="col">Caller</th><th scope="col">Detail</th><th scope="col">Call</th></tr></thead>
       <tbody id="security-rows" data-kind="{{ kind }}" data-person="{{ person }}" data-live="{{ "" if before else "1" }}">
         {% for e in events %}
         <tr>
-          <td data-label="When">{{ e.time | datetime }}</td>
+          <td data-label="When" class="nowrap">{{ e.time | datetime }}</td>
           <td data-label="What"><span class="badge badge--{{ 'good' if e.kind in ('pin_fallback', 'unlocked') else ('neutral' if e.kind in ('house_control', 'settings_changed') else 'bad') }}">{{ e.label }}</span></td>
           <td data-label="Who"><bdi>{{ e.person or "—" }}</bdi></td>
           <td data-label="Caller" class="mono">{{ e.caller or "—" }}</td>
