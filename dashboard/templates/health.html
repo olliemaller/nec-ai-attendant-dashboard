@@ -96,6 +96,11 @@
       </form>
       {% endif %}
     </div>
+    <dl class="kv">
+      <dt>Engine</dt><dd>{{ status.version if status else "unreachable" }}</dd>
+      <dt>Dashboard</dt><dd>{{ version }}</dd>
+    </dl>
+    {% if engine_current is sameas false %}<div class="alert alert--info" role="status">This dashboard is made for engine 0.12.1 or later. Update the engine for the security log, phone approval and unlocking.</div>{% endif %}
     {% if update_error %}<div class="alert alert--error" role="alert">{{ update_error }}</div>{% endif %}
     {% if updates_note %}
     <p class="muted">{{ updates_note }}</p>

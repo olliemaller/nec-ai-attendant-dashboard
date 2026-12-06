@@ -4,6 +4,46 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.11.0] - 2026-12-06
+
+Made for engine 0.12.1 or later. With an older engine the new parts show a short "update the engine" note.
+
+### Added
+
+- **Security log** (new page, under More): every security event the engine reports. That covers failed voice
+  checks, wrong PINs, lockouts, PIN fallbacks, phone approvals denied or unanswered, house control from
+  outside phones, unlocks and security-setting changes. New events appear live; history pages back 50 at a
+  time, filters by kind and person, and each event links to its call. Callers show their last 3 digits only.
+- **Phone approval on the Voice ID page**: each person shows "Approve on: <phone>" or "No phone set", and
+  picks their phone from Home Assistant's mobile app phones (a list, not typed). **Send test approval** sends
+  a harmless request through the engine's real approval path and reports Approved, Denied or No answer.
+  Nothing is unlocked either way.
+- **Lockouts**: each person shows whether their voice or their PIN is locked, with an **Unlock** button
+  (logged as a security event).
+- **Each person's last 10 checks**: score against their pass mark, passed or failed, the challenge round and
+  how the call was confirmed.
+- **Security settings**: what needs voice AND PIN (house control, messages, who's home), rounds of words,
+  how soon an answer must start, how long to wait for a phone approval, and whether approval is required.
+  Each comes with plain-English help and the trade-off.
+- **Calls** show how a household caller was confirmed: Voice, PIN only, Voice + PIN, or "+ phone".
+- **Health** lists the engine and dashboard versions together, next to the updates for each.
+
+### Changed
+
+- **Setting up from a mobile** (engine 0.11.2): press the button, then call the house from your mobile
+  within the set-up time; you go straight to set-up. Asking for voice setup still works from numbers
+  that aren't on the Always put through list.
+
+### Fixed
+
+- **Restarts no longer sign you out.** The session cookie only depends on `server.secret_key`. When that is
+  unset, a key is now made once and kept in the data folder (`session.key`, mode 600) instead of a new
+  random one on every start. A session in use is renewed past half its life, so only a dashboard left
+  alone for `session_hours` signs out. An engine restart, update or refused token shows "Engine offline";
+  it never sends you to sign in.
+- The live feed now closes with "Signed out" when the session has ended. Before, a refusal before the socket
+  opened looked like a dropped connection, so the page kept reconnecting.
+
 ## [0.10.2] - 2026-12-06
 
 ### Added

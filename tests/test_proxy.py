@@ -83,7 +83,7 @@ def test_engine_down_shows_friendly_error(make_client):
 def test_status_json(authed):
     data = authed.get("/api/status").json()
     assert data["ok"] is True
-    assert data["version"] == "0.1.0-mock"
+    assert data["version"] == "0.12.1-mock"
     assert set(data["models"]) == {"stt", "tts", "llm"}
 
 

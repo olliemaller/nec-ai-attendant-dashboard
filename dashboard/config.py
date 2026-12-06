@@ -143,7 +143,29 @@ def load_settings(path: str | os.PathLike[str] | None = None, *, env=None) -> Se
         raise ConfigError(f"invalid config value: {exc}") from exc
 
     if not settings.secret_key:
-        settings.secret_key = secrets.token_urlsafe(48)
-        settings.secret_key_generated = True
+        settings.secret_key = _saved_secret(settings.data_dir)
+        if not settings.secret_key:
+            settings.secret_key = secrets.token_urlsafe(48)
+            settings.secret_key_generated = True
     settings.validate()
     return settings
+
+
+def _saved_secret(data_dir: str) -> str:
+    """With no server.secret_key, a key kept in the data folder (made once, mode 600), so a restart or an
+    update doesn't sign everyone out. "" when there is no writable data folder."""
+    if not data_dir:
+        return ""
+    path = Path(data_dir) / "session.key"
+    try:
+        if path.is_file():
+            key = path.read_text(encoding="utf-8").strip()
+            if len(key) >= 32:
+                return key
+        key = secrets.token_urlsafe(48)
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(key + "\n")
+        return key
+    except OSError:
+        return ""

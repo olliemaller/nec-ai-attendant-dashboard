@@ -39,7 +39,9 @@ How the whole system fits together is written up in
   tiles and the recent calls refresh as soon as a call ends (and every 20 seconds anyway,
   every 5 while the live feed is down), and it catches up after a dropped connection or a
   phone waking from sleep. One tap turns answering the outside line on or off.
-- **Calls**: every call with caller, mode, outcome, duration and average first-words latency.
+- **Calls**: every call with caller, mode, outcome, duration and average first-words latency,
+  and how a household caller was confirmed (Voice, PIN only, Voice + PIN, "+ phone" for a phone
+  approval; engine 0.12.1).
   Search by name (contact or given), number, date, mode, outcome and length; searches look
   through the 2,000 most recent calls per page and carry on from there.
 - **Call detail**: a chat-style transcript with speech-to-text, language model and first-words
@@ -54,15 +56,30 @@ How the whole system fits together is written up in
 - **Settings**: answering the outside line on or off, after-hours messages-only window, voice
   (Kokoro voice names), barge-in level and echo factor, maximum call length and call recording.
   Settings a newer engine adds (`background_ratio`, `ask_name_prompt`) appear when it reports them.
+- **Voice ID**: set up each person's voice from the house phone or, while a set-up waits, by
+  calling the house from their mobile (they go straight to set-up). Each person shows which phones
+  are set up, their pass mark, their PIN, which check is locked out (with **Unlock**), the phone that
+  approves for them (picked from Home Assistant's mobile app phones, with **Send test approval**)
+  and their last 10 checks: score against the pass mark, result, challenge round and how the call
+  was confirmed. Security settings, each with what it costs you: match level, lockout, what needs
+  voice AND PIN, rounds of words, how soon an answer must start, the approval wait and whether
+  approval is required.
+- **Security log**: failed voice checks, wrong PINs, lockouts, PIN fallbacks, phone approvals
+  denied or unanswered, house control from outside phones, unlocks and security-setting changes,
+  live as they happen and with history; filter by kind and person, each linked to its call.
+  Callers show their last 3 digits only.
 - **Test call**: runs a pretend caller through the attendant from a ready-made script or your own
   lines (unknown caller, known contact or house phone, optionally after hours) and shows each
   reply with how long the caller waited, split into end of speech, words and first sound. Nothing
   happens for real: no phone rings, no message is saved and nothing is announced. Needs engine 0.5.0.
 - **Stats**: calls, messages and transfers per day over 7, 30 or 90 days, how calls ended, the
   most frequent outside callers, calls by time of day, average call length and latencies.
-- **Health**: engine reachability, version, uptime, the STT, LLM and TTS models in use, their
-  timings, recordings disk space (when the engine reports it) and a **Check for updates**
-  button.
+- **Health**: engine reachability, the engine and dashboard versions, uptime, the STT, LLM and TTS
+  models in use, their timings, recordings disk space (when the engine reports it) and a **Check for
+  updates** button that offers to install a newer engine or dashboard.
+
+Dashboard 0.11 is made for engine 0.12.1 or later. With an older engine, the Security log, phone
+approval, Unlock and each person's last checks show a short "update the engine" note instead.
 - Light and dark themes (follows your system, or choose one), a thumb-friendly tab bar on
   phones, keyboard and screen-reader friendly.
 - The black-and-white look comes from the shared Oliver brand tokens in [`brand/`](brand/):
@@ -196,7 +213,7 @@ Settings come from the TOML file; the environment variables override it.
 |---|---|---|---|
 | `server.bind` | `DASHBOARD_BIND` | `127.0.0.1` | Address to listen on. Use the host's LAN address, or `0.0.0.0` behind a firewall. |
 | `server.port` | `DASHBOARD_PORT` | `8098` | Port to listen on. |
-| `server.secret_key` | `DASHBOARD_SECRET_KEY` | random | Signs session cookies; at least 32 characters. If unset, a random key is used and sessions end on restart. |
+| `server.secret_key` | `DASHBOARD_SECRET_KEY` | random | Signs session cookies; at least 32 characters. If unset, one is made once and kept in the data folder as `session.key`; only without a writable data folder do sessions end on restart. |
 | `server.cookie_secure` | `DASHBOARD_COOKIE_SECURE` | `false` | Mark cookies `Secure`. Turn on when serving over HTTPS. |
 | `server.session_hours` | | `12` | How long a sign-in lasts. |
 | `server.timezone` | `DASHBOARD_TIMEZONE` | `Australia/Melbourne` | Time zone for dates and times on screen. |
@@ -225,8 +242,10 @@ Commands:
   the internet; use a VPN to reach it from outside.
 - **Passwords** are stored only as argon2id hashes. Changing the hash signs every session out.
 - **Sessions** are HMAC-signed, `HttpOnly`, `SameSite=Lax` cookies that expire after
-  `session_hours` (Lax so a link from a notification opens the dashboard signed in; cross-site
-  POSTs still carry no cookie). Signing out revokes that session on the server too, so a
+  `session_hours` without use (a session in use is renewed past half its life, keeping its CSRF
+  token). Restarting or updating the engine or the dashboard never signs anyone out: the cookie
+  only depends on `server.secret_key` (made once and kept in the data folder when unset). Lax so a link from a notification opens the dashboard signed in; cross-site
+  POSTs still carry no cookie. Signing out revokes that session on the server too, so a
   copied cookie stops working; the live feed closes within 30 seconds. Set
   `cookie_secure = true` if you put the dashboard behind HTTPS.
 - **CSRF**: every POST needs a per-session token and a same-origin `Origin` header when the
@@ -304,7 +323,10 @@ The dashboard uses the engine endpoints documented in the engine's README: `GET 
 `GET /api/calls`, `GET /api/calls/{id}`, `GET /api/calls/{id}/recording` (range requests are
 passed through), `GET /api/messages`, `POST /api/messages/{id}`, `GET`/`PUT /api/lists/{allow|block}`,
 `GET`/`PUT /api/settings`, `GET /api/stats`, `GET /api/v1/updates`, `POST /api/v1/updates/check`,
-`GET /api/v1/test-call/scripts`, `POST /api/v1/test-call` and the `/api/events` WebSocket.
+`GET /api/v1/test-call/scripts`, `POST /api/v1/test-call`, the voice ID endpoints under
+`/api/v1/voice`, and from engine 0.12.1 `GET /api/v1/security`, `DELETE
+/api/v1/voice/people/{person}/lockout`, `GET /api/v1/approval/services` and `POST
+/api/v1/approval/test`, plus the `/api/events` WebSocket (including its `security` events).
 
 It copes with an older or newer engine: missing fields show as "—", unknown settings are never
 sent back, and these optional extras are shown when an engine sends them: `status.disk`

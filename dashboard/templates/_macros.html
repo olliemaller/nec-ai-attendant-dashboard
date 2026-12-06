@@ -9,6 +9,11 @@
 {%- else %}<span class="badge badge--neutral" title="The engine never recorded how this call ended">Unfinished</span>{% endif %}
 {%- endmacro %}
 
+{# How a household caller was confirmed (engine 0.12.1+): voice, PIN, both, and +app for a phone approval. #}
+{% macro verified_badge(v) -%}
+{% if v %}{% set base = v.replace("+app", "") %}<span class="badge badge--good" title="Confirmed as a household member by {{ {"voice": "their voice", "pin": "their PIN only", "voice+pin": "their voice and PIN"}[base] }}{{ " and an approval on their phone" if v.endswith("+app") else "" }}">{{ {"voice": "Voice", "pin": "PIN only", "voice+pin": "Voice + PIN"}[base] }}{{ " + phone" if v.endswith("+app") else "" }}</span>{% endif %}
+{%- endmacro %}
+
 {% macro mode_badge(mode) -%}
 <span class="badge badge--outline">{{ mode | mode_label }}</span>
 {%- endmacro %}
