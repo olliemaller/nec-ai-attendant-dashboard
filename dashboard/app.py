@@ -1577,6 +1577,8 @@ def create_app(
             events=events[:PAGE_SIZE],
             note=note,
             kinds=model.SECURITY_KINDS,
+            detail_labels=model.SECURITY_DETAIL_LABELS,
+            timezone=settings.timezone,
             people=people,
             kind=kind,
             person=person,

@@ -720,6 +720,9 @@ fieldset > .muted { margin: 0 0 var(--o-space-4); }
 .voice-person__actions { display: flex; gap: var(--o-space-2); flex-wrap: wrap; }
 .voice-person__actions form { margin: 0; }
 .voice-pin { flex-basis: 100%; min-width: 0; }
+/* Recent checks sits in a half-width card: three columns, the name and result wrap. */
+.table--checks td { overflow-wrap: anywhere; }
+.table--checks .stack-xs { align-items: flex-start; }
 .voice-pin summary { cursor: pointer; font-weight: var(--o-weight-semibold); font-size: var(--o-text-sm); color: var(--o-text-2); }
 .voice-pin[open] summary { margin-bottom: var(--o-space-2); }
 .voice-pin .contact-add { margin: var(--o-space-3) 0 var(--o-space-2); }

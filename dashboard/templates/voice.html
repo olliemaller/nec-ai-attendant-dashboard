@@ -288,16 +288,14 @@
     <div class="card__head"><h2 id="checks-title">{{ icon("list") }} Recent checks</h2></div>
     {% if v.checks %}
     <div class="table-scroll">
-      <table class="table">
-        <thead><tr><th scope="col">When</th><th scope="col">Who</th><th scope="col">Check</th><th scope="col" class="num">Score</th><th scope="col">Result</th></tr></thead>
+      <table class="table table--checks">
+        <thead><tr><th scope="col">When</th><th scope="col">Who and check</th><th scope="col">Result</th></tr></thead>
         <tbody>
           {% for c in v.checks %}
           <tr>
             <td class="nowrap">{{ c.time | datetime }}</td>
-            <td><bdi>{{ c.person }}</bdi></td>
-            <td class="nowrap">{{ {"voice": "Voice", "pin": "PIN", "enrol": "Set-up"}[c.kind] }}</td>
-            <td class="num mono">{{ "%.2f" | format(c.score) if c.score is not none else "—" }}</td>
-            <td>{% if c.passed %}<span class="badge badge--good">Passed</span>{% else %}<span class="badge badge--bad" title="{{ c.detail }}">Failed</span>{% endif %} <span class="muted small">{{ c.detail }}</span></td>
+            <td><span class="stack-xs"><bdi>{{ c.person }}</bdi><span class="muted small">{{ {"voice": "Voice", "pin": "PIN", "enrol": "Set-up"}[c.kind] }}{% if c.score is not none %} · <span class="mono">{{ "%.2f" | format(c.score) }}</span>{% endif %}</span></span></td>
+            <td><span class="stack-xs">{% if c.passed %}<span class="badge badge--good">Passed</span>{% else %}<span class="badge badge--bad">Failed</span>{% endif %}{% if c.detail %}<span class="muted small">{{ c.detail }}</span>{% endif %}</span></td>
           </tr>
           {% endfor %}
         </tbody>

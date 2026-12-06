@@ -15,8 +15,14 @@ large text. No new features.
   The filter's Show button matches the Calls page (same height and style as the fields). The time no longer
   wraps onto three lines. On phones each event is a short card, like the call list, instead of a table you
   have to scroll sideways. With an older engine, the "Connecting…" badge that never connected is gone.
+  The Detail column no longer repeats the badge as an internal code (`unlocked`, `verify`…): it is empty
+  then, names which lock (Voice, PIN), and names changed settings as the Voice ID page does. What a caller
+  asked the house to do still shows as is. Live events get the same wording.
+  An event that arrives while the page is open shows its time the same way as the rows below it, in the
+  dashboard's timezone, and no longer has a stray dash in front of its badge.
 - **Voice ID**: on phones the page no longer zooms out (a person's last checks made it wider than the
-  screen). The phone picker's Save button is button-sized instead of half the card wide. "Needs voice AND
+  screen). Recent checks fits its half-width card: name, check and score share a column, and the result
+  sits under its badge, instead of the table running off the right edge. The phone picker's Save button is button-sized instead of half the card wide. "Needs voice AND
   PIN" sits in the card like the other settings instead of in a grey box. With an older engine there is no
   empty gap above Save. Both paragraphs under People use the same text size. Test approvals that got no
   answer or couldn't be sent show as a warning instead of a green tick.

@@ -298,3 +298,36 @@ def test_sweep_0_11_1_layout(authed):
     css = authed.get("/static/app.css").text
     assert "input:not([type])" in css  # inputs without a type are text fields and get the same look
     assert ".card--flush > .list__empty" in css and ".voice-pin { flex-basis: 100%; min-width: 0; }" in css
+
+
+def test_security_detail_in_words(authed, mock_engine):
+    """0.11.1: the detail doesn't repeat the badge in code form; setting names use the page's labels."""
+    assert (
+        model.security_detail("unlocked", "unlocked") == ""
+        and model.security_detail("voice_failed", "verify") == ""
+    )
+    assert model.security_detail("unlocked", "voice, pin") == "Voice, PIN"
+    assert model.security_detail("settings_changed", "approval_notify,voice_two_factor") == (
+        "Approval phone, Needs voice AND PIN"
+    )
+    assert model.security_detail("house_control", "turn on the porch light") == "turn on the porch light"
+    state = mock_engine.state.mock
+    state.security_event("pin_fallback", "Sam", "pin_fallback")
+    rows = authed.get("/security").text.split('id="security-rows"')[1].split(">", 1)[1].split("</tbody>")[0]
+    assert "pin_fallback" not in rows and "approval_notify" not in rows and "verify" not in rows
+    assert "Approval phone" in rows and "turn on the porch light" in rows
+
+
+def test_recent_checks_fit_their_card(authed):
+    """0.11.1: Recent checks has three columns so it fits its half-width card."""
+    card = authed.get("/voice").text.split('id="checks-title"')[1].split("</section>")[0]
+    assert card.count('<th scope="col"') == 3 and 'Voice · <span class="mono">0.33</span>' in card
+
+
+def test_live_security_rows_match_the_page(authed):
+    """0.11.1: a live row shows its time like the page (dashboard timezone), with no dash before the badge."""
+    page = authed.get("/security").text
+    assert 'data-tz="Australia/Melbourne"' in page
+    js = authed.get("/static/security.js").text
+    assert "toLocaleString" not in js and "rows.dataset.tz" in js and 'hourCycle: "h23"' in js
+    assert 'what.textContent = ""' in js
