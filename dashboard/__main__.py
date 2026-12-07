@@ -72,7 +72,9 @@ def main(argv: list[str] | None = None) -> int:
         create_app(settings),
         host=settings.bind,
         port=settings.port,
-        proxy_headers=False,
+        # Caddy (or any proxy) on the same host passes the real client IP; trust it from loopback only.
+        proxy_headers=True,
+        forwarded_allow_ips="127.0.0.1",
         server_header=False,
         log_level="info",
     )
