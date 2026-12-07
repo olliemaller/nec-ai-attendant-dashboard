@@ -135,3 +135,18 @@ def test_sample_wav():
     with wave.open(io.BytesIO(data)) as w:
         assert (w.getframerate(), w.getnchannels(), w.getsampwidth()) == (8000, 1, 2)
         assert w.getnframes() > 0
+
+
+def test_run_trusts_forwarded_client_ip_from_loopback_only(monkeypatch):
+    """Behind Caddy the login limiter must see the browser's IP, and nobody else may set it."""
+    import uvicorn
+
+    import dashboard.app
+    from dashboard.__main__ import main
+
+    seen = {}
+    monkeypatch.setattr(uvicorn, "run", lambda app, **kw: seen.update(kw))
+    monkeypatch.setattr(dashboard.app, "create_app", lambda settings: None)
+    assert main(["--config", "config.demo.toml"]) == 0
+    assert seen["proxy_headers"] is True
+    assert seen["forwarded_allow_ips"] == "127.0.0.1"

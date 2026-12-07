@@ -4,6 +4,15 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.11.2] - 2026-12-07
+
+### Fixed
+
+- **Sign-in limit behind a reverse proxy**: the dashboard now takes the client address from
+  `X-Forwarded-For`, but only when the request comes from 127.0.0.1 (a proxy such as Caddy on the same
+  host). Before, every browser behind the proxy looked like 127.0.0.1, so one person's failed sign-ins
+  could lock everyone out. A forwarded address sent from anywhere else is still ignored.
+
 ## [0.11.1] - 2026-12-06
 
 Fixes from a visual check of every page in a browser, at desktop and phone widths, in both themes and with
