@@ -1,17 +1,16 @@
 <!doctype html>
 {% from "_macros.html" import brand_mark %}
-<html lang="en-AU"{% if theme in ("light", "dark") %} data-theme="{{ theme }}"{% endif %}>
+<html lang="en-AU">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="color-scheme" content="light dark">
-  {# The bar colour is --o-bg, written out because a meta tag can't read a CSS variable. A forced theme wins. #}
-  <meta name="theme-color" content="{{ '#000000' if theme == 'dark' else '#ffffff' }}" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="{{ '#ffffff' if theme == 'light' else '#000000' }}" media="(prefers-color-scheme: dark)">
+  <meta name="color-scheme" content="dark">
+  {# Always dark. The bar colour is --o-bg from theme.css, written out because a meta tag can't read a CSS variable. #}
+  <meta name="theme-color" content="#000000">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Attendant">
-  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <meta name="robots" content="noindex, nofollow">
   <meta name="generator" content="nec-ai-attendant-dashboard {{ version }}">
   <title>{% block title %}Dashboard{% endblock %} · AI attendant</title>
@@ -21,6 +20,7 @@
   <link rel="preload" href="/static/fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/static/oliver-tokens.css?v={{ asset_v }}">
   <link rel="stylesheet" href="/static/app.css?v={{ asset_v }}">
+  <link rel="stylesheet" href="/static/theme.css?v={{ asset_v }}">
   <script src="/static/app.js?v={{ asset_v }}" defer></script>
   {% block head %}{% endblock %}
 </head>
@@ -53,16 +53,6 @@
         </a>
       </nav>
       <div class="topbar__actions">
-        <form method="post" action="/theme" class="theme-form">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-          {% set next_theme = {"auto": "light", "light": "dark", "dark": "auto"}[theme] %}
-          {% set theme_names = {"auto": "match the system", "light": "light", "dark": "dark"} %}
-          <button class="icon-button" type="submit" name="theme" value="{{ next_theme }}"
-                  data-theme-toggle data-current="{{ theme }}"
-                  aria-label="Colour theme: {{ theme_names[theme] }}. Switch to {{ theme_names[next_theme] }}">
-            <svg class="icon" aria-hidden="true"><use href="/static/icons.svg?v={{ asset_v }}#{{ {'auto': 'contrast', 'light': 'sun', 'dark': 'moon'}[theme] }}"/></svg>
-          </button>
-        </form>
         <form method="post" action="/logout" class="topbar__signout">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
           <button class="button button--ghost button--small" type="submit">Sign out</button>

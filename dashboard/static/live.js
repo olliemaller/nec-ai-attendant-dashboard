@@ -195,15 +195,20 @@
         if (resp.status === 401) { window.location.href = "/login?ok=expired&next=/live"; return; }
         const data = await resp.json();
         const st = data.status;
-        if (tiles.answering) tiles.answering.textContent = st ? (st.answering_outside ? "On" : "Off") : "—";
-        if (tiles.active) tiles.active.textContent = st ? String(st.active_calls) : "—";
-        if (tiles.last) tiles.last.textContent = data.last_call || "—";
+        setTile(tiles.answering, st ? (st.answering_outside ? "On" : "Off") : "—");
+        setTile(tiles.active, st ? String(st.active_calls) : "—");
+        setTile(tiles.last, data.last_call || "—");
         if (tiles.engine) {
           if (st) tiles.engine.textContent = st.version;
           else tiles.engine.replaceChildren(Object.assign(document.createElement("span"), { className: "text-bad", textContent: "Unreachable" }));
         }
         syncToggle(st);
-        if (recent && typeof data.recent_html === "string" && data.ok) recent.innerHTML = data.recent_html;
+        if (recent && typeof data.recent_html === "string" && data.ok) {
+          // Rows that weren't there before slide in.
+          const seen = new Set([...recent.querySelectorAll("a")].map((a) => a.getAttribute("href")));
+          recent.innerHTML = data.recent_html;
+          recent.querySelectorAll("a").forEach((a) => { if (seen.size && !seen.has(a.getAttribute("href"))) a.parentElement.classList.add("is-new"); });
+        }
         if (data.active && String(data.active.id) !== currentId) {
           showCall(data.active, data.active.turns || []);
         } else if (data.active && list && (data.active.turns || []).length > list.children.length) {
@@ -222,6 +227,15 @@
       }
     })();
     return refreshing;
+  }
+
+  // A tile whose value changed flashes once (the stylesheet decides how).
+  function setTile(el, value) {
+    if (!el || el.textContent.trim() === value) return;
+    el.textContent = value;
+    el.classList.remove("is-changed");
+    void el.offsetWidth;  // restart the animation
+    el.classList.add("is-changed");
   }
 
   function syncToggle(st) {
