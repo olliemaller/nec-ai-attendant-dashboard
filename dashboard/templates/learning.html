@@ -39,7 +39,7 @@
         <input type="hidden" name="id" value="{{ r.id }}">
         <div class="field">
           <label for="rule-{{ r.id }}">Suggested rule</label>
-          <input type="text" id="rule-{{ r.id }}" name="text" maxlength="200" value="{{ r.text }}" aria-describedby="why-{{ r.id }}">
+          <textarea id="rule-{{ r.id }}" name="text" maxlength="200" rows="2" aria-describedby="why-{{ r.id }}">{{ r.text }}</textarea>
           <p class="field__help" id="why-{{ r.id }}">{{ r.reason }}{% if r.calls %} From {% for c in r.calls %}<a href="/calls/{{ c }}">call {{ loop.index }}</a>{{ ", " if not loop.last }}{% endfor %}.{% endif %}</p>
           {% if errors.get(r.id | string) %}<p class="field__error" role="alert">{{ errors[r.id | string] }}</p>{% endif %}
         </div>
@@ -63,7 +63,7 @@
         <input type="hidden" name="id" value="{{ r.id }}">
         <div class="field">
           <label for="rule-{{ r.id }}">{{ "Your rule" if r.source == "household" else "Approved suggestion" }}</label>
-          <input type="text" id="rule-{{ r.id }}" name="text" maxlength="200" value="{{ r.text }}">
+          <textarea id="rule-{{ r.id }}" name="text" maxlength="200" rows="2">{{ r.text }}</textarea>
           {% if errors.get(r.id | string) %}<p class="field__error" role="alert">{{ errors[r.id | string] }}</p>{% endif %}
         </div>
         <div class="form-actions">
@@ -83,7 +83,7 @@
     <input type="hidden" name="action" value="add">
     <div class="field">
       <label for="rule-new">Add your own rule</label>
-      <input type="text" id="rule-new" name="text" maxlength="200" placeholder="Read callback numbers back in pairs of digits." value="{{ draft if errors.get('_new') else '' }}">
+      <textarea id="rule-new" name="text" maxlength="200" placeholder="Read callback numbers back in pairs of digits." rows="2">{{ draft if errors.get('_new') else '' }}</textarea>
       {% if errors.get("_new") %}<p class="field__error" role="alert">{{ errors._new }}</p>{% endif %}
     </div>
     <button class="button button--primary" type="submit">{{ icon("plus") }} Add rule</button>
