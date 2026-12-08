@@ -1,39 +1,38 @@
-/* Direction B, "Aurora": violet-black ink, a violet-to-blue gradient for the one strong move,
-   soft gradient rims and a slow light behind everything. Always dark.
+/* Always dark, in the brand's black-and-white look, plus the dashboard's motion: page changes,
+   rows, tiles, a slow background glow and a soft light round the live call.
    Overrides the brand tokens (the shared tokens file stays untouched). */
 @property --b-angle { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+/* Always dark: the brand tokens' dark palette, pinned so the system setting can't swap it
+   for the light one. Same values as the tokens file (which stays untouched and shared). */
 :root {
   color-scheme: dark;
-  --o-bg: #0a0812;
-  --o-surface: #110e1c;
-  --o-surface-2: #191527;
-  --o-surface-3: #231d35;
-  --o-raised: #2a2340;
-  --o-line: #221c33;
-  --o-line-strong: #342b4c;
-  --o-control: #75699a;
-  --o-text: #f4efff;
-  --o-text-2: #b4aad0;
-  --o-text-3: #9d93bb;
-  --o-primary: #b8a0ff;
-  --o-on-primary: #150b2c;
-  --o-primary-hover: #cfbfff;
-  --o-good: #5ee3a4;
-  --o-good-soft: #0d2a20;
-  --o-warn: #ffc864;
-  --o-warn-soft: #2c2213;
-  --o-bad: #ff92a6;
-  --o-bad-soft: #36141f;
-  --o-live: #ff5c8a;
-  --o-series-1: #b8a0ff;
-  --o-series-2: #6fb7ff;
-  --o-grid: #1d182c;
-  --o-radius-md: 16px;
-  --o-radius-lg: 22px;
-  --o-shadow-md: 0 10px 30px rgb(4 0 20 / 60%), 0 0 0 1px rgb(184 160 255 / 8%);
-  --o-shadow-lg: 0 20px 50px rgb(4 0 20 / 70%), 0 0 0 1px rgb(184 160 255 / 12%);
-  --o-focus-colour: #cfbfff;
-  --b-grad: linear-gradient(120deg, #b8a0ff 0%, #8fb4ff 55%, #7fd0ff 100%);
+  --o-bg: #000000;
+  --o-surface: #0e0e10;
+  --o-surface-2: #18181b;
+  --o-surface-3: #232327;
+  --o-raised: #27272b;
+  --o-line: #26262b;
+  --o-line-strong: #34343a;
+  --o-control: #6e6e78;
+  --o-text: #ffffff;
+  --o-text-2: #a1a1aa;
+  --o-text-3: #8e8e98;
+  --o-primary: #ffffff;
+  --o-on-primary: #000000;
+  --o-primary-hover: #e4e4e7;
+  --o-good: #4ade80;
+  --o-good-soft: #0d2617;
+  --o-warn: #fbbf24;
+  --o-warn-soft: #2b2008;
+  --o-bad: #ff8585;
+  --o-bad-soft: #341315;
+  --o-live: #ff5a4f;
+  --o-series-1: #ffffff;
+  --o-series-2: #8e8e98;
+  --o-grid: #1f1f23;
+  --o-shadow-sm: 0 1px 2px rgb(0 0 0 / 60%);
+  --o-shadow-md: 0 4px 16px rgb(0 0 0 / 60%), 0 0 0 1px rgb(255 255 255 / 4%);
+  --o-shadow-lg: 0 16px 40px rgb(0 0 0 / 70%), 0 0 0 1px rgb(255 255 255 / 6%);
   --d-page-out: 160ms;
   --d-page-in: 460ms;
   --d-row: 520ms;
@@ -126,40 +125,23 @@ html.is-leaving::after {
 .wave.is-playing::after, .wave:hover::after { opacity: 1; }
 .wave.is-playing .wave__played { filter: drop-shadow(0 0 6px color-mix(in srgb, var(--o-primary) 60%, transparent)); }
 
-/* ---------- Aurora look ---------- */
-/* Light behind the page: two soft glows on a fixed layer, drifting so slowly it reads as still. */
+/* ---------- Glow and live light ---------- */
+/* Light behind the page: two faint neutral glows on a fixed layer, drifting so slowly it reads as still. */
 body::before {
   content: ""; position: fixed; inset: -20vmax; z-index: -1; pointer-events: none;
   background:
-    radial-gradient(40vmax 30vmax at 18% 12%, rgb(140 100 255 / 14%), transparent 70%),
-    radial-gradient(36vmax 28vmax at 85% 90%, rgb(80 160 255 / 10%), transparent 70%);
+    radial-gradient(40vmax 30vmax at 18% 12%, rgb(255 250 240 / 5%), transparent 70%),
+    radial-gradient(36vmax 28vmax at 85% 90%, rgb(255 255 255 / 3.5%), transparent 70%);
 }
 body { background: var(--o-bg); isolation: isolate; }
-body.has-nav > .topbar { background: color-mix(in srgb, var(--o-surface) 70%, transparent); }
-
-/* Cards: a gradient rim, brighter at the top left, instead of a flat hairline. */
-.card {
-  border-color: transparent;
-  background:
-    linear-gradient(var(--o-surface), var(--o-surface)) padding-box,
-    linear-gradient(150deg, rgb(184 160 255 / 30%), var(--o-line) 35%, var(--o-line) 75%, rgb(111 183 255 / 18%)) border-box;
-}
-.tiles { border-color: rgb(184 160 255 / 22%); }
-h1 { background: var(--b-grad); -webkit-background-clip: text; background-clip: text; color: transparent; padding-bottom: 0.06em; }
-.button--primary, .badge--live, .pill--live, .nav__badge, .turn--attendant .bubble { background: var(--b-grad); border-color: transparent; color: var(--o-on-primary); }
-.mark__tile { fill: #b8a0ff; }
-@media (min-width: 1024px) { .nav__link[aria-current="page"] { background: linear-gradient(90deg, rgb(184 160 255 / 16%), rgb(184 160 255 / 4%)); box-shadow: inset 0 0 0 1px rgb(184 160 255 / 22%); } }
-@media (max-width: 1023px) { .nav__link[aria-current] { color: #cfbfff; } }
-.tile__label, .table thead th { color: #c9b8ff; }
-.timer { background: var(--b-grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
-.wave__played rect { fill: #a8b0ff; }
 
 /* The call in progress: one soft light runs round the card's edge. */
 .live-call:has(.badge--live) {
+  border-color: transparent;
   background:
     linear-gradient(var(--o-surface), var(--o-surface)) padding-box,
-    conic-gradient(from var(--b-angle), rgb(184 160 255 / 60%), var(--o-line-strong) 22%, var(--o-line-strong) 78%, rgb(184 160 255 / 60%)) border-box;
-  box-shadow: 0 0 32px -16px rgb(184 160 255 / 30%);
+    conic-gradient(from var(--b-angle), rgb(255 255 255 / 45%), var(--o-line-strong) 22%, var(--o-line-strong) 78%, rgb(255 255 255 / 45%)) border-box;
+  box-shadow: 0 0 32px -16px rgb(255 255 255 / 18%);
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -168,8 +150,8 @@ h1 { background: var(--b-grad); -webkit-background-clip: text; background-clip: 
   .turn--new { animation: b-bubble 640ms var(--o-ease) both; }
 }
 @media (prefers-reduced-motion: no-preference) and (hover: hover) and (pointer: fine) {
-  .button--primary:hover { box-shadow: 0 8px 28px -6px rgb(150 130 255 / 60%); }
-  .card:hover { box-shadow: 0 12px 36px -18px rgb(150 130 255 / 35%); }
+  .button--primary:hover { box-shadow: 0 8px 24px -8px rgb(255 255 255 / 25%); }
+  .card:hover { box-shadow: 0 12px 36px -18px rgb(255 255 255 / 12%); }
   .card { transition: box-shadow var(--o-dur-move) var(--o-ease); }
 }
 @keyframes b-spin { to { --b-angle: 360deg; } }

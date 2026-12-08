@@ -66,7 +66,7 @@ abbr[title] { text-decoration: underline dotted; text-underline-offset: 3px; cur
   font-weight: var(--o-weight-semibold); letter-spacing: -0.01em; color: var(--o-text); text-decoration: none;
 }
 .brand__mark { width: 1.75rem; height: 1.75rem; display: block; flex: none; }
-/* The app icon: a tile in the primary colour (theme.css sets it). */
+/* The app icon: a white tile on the dark page. */
 .mark__tile { fill: var(--o-primary); }
 .mark__fill { fill: var(--o-on-primary); }
 .mark__line { fill: none; stroke: var(--o-on-primary); }
