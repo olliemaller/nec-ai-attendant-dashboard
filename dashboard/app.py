@@ -273,10 +273,6 @@ def create_app(
             raise CSRFFailed()
         return session, form
 
-    def theme(request: Request) -> str:
-        value = request.cookies.get("nad_theme", "auto")
-        return value if value in {"light", "dark", "auto"} else "auto"
-
     def render(request: Request, name: str, session: Session | None, status_code=200, **ctx):
         ok = request.query_params.get("ok", "")
         notice = NOTICES.get(ok)
@@ -284,7 +280,6 @@ def create_app(
             "request": request,
             "session": session,
             "csrf_token": session.csrf if session else "",
-            "theme": theme(request),
             "notice": notice,
             "notice_warn": ok in WARN_NOTICES,
             "path": request.url.path,
@@ -1918,24 +1913,6 @@ def create_app(
         if status is None:
             return JSONResponse({"ok": False}, status_code=502)
         return {"ok": True, **status, "new_messages": await new_message_count()}
-
-    @app.post("/theme")
-    async def set_theme(request: Request):
-        _session, form = await require_csrf(request)
-        value = form.get("theme", "auto")
-        if value not in {"light", "dark", "auto"}:
-            value = "auto"
-        back = urlparse(request.headers.get("referer") or "/live")
-        resp = redirect(safe_next(back.path + (f"?{back.query}" if back.query else "")))
-        resp.set_cookie(
-            "nad_theme",
-            str(value),
-            max_age=365 * 86400,
-            samesite="lax",
-            secure=settings.cookie_secure,
-            path="/",
-        )
-        return resp
 
     # --- native app API ----------------------------------------------------------------
     # JSON for the AI attendant app (iPhone, iPad, Mac). Bearer tokens only, never the cookie,

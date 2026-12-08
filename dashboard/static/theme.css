@@ -1,0 +1,178 @@
+/* Direction B, "Aurora": violet-black ink, a violet-to-blue gradient for the one strong move,
+   soft gradient rims and a slow light behind everything. Always dark.
+   Overrides the brand tokens (the shared tokens file stays untouched). */
+@property --b-angle { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+:root {
+  color-scheme: dark;
+  --o-bg: #0a0812;
+  --o-surface: #110e1c;
+  --o-surface-2: #191527;
+  --o-surface-3: #231d35;
+  --o-raised: #2a2340;
+  --o-line: #221c33;
+  --o-line-strong: #342b4c;
+  --o-control: #75699a;
+  --o-text: #f4efff;
+  --o-text-2: #b4aad0;
+  --o-text-3: #9d93bb;
+  --o-primary: #b8a0ff;
+  --o-on-primary: #150b2c;
+  --o-primary-hover: #cfbfff;
+  --o-good: #5ee3a4;
+  --o-good-soft: #0d2a20;
+  --o-warn: #ffc864;
+  --o-warn-soft: #2c2213;
+  --o-bad: #ff92a6;
+  --o-bad-soft: #36141f;
+  --o-live: #ff5c8a;
+  --o-series-1: #b8a0ff;
+  --o-series-2: #6fb7ff;
+  --o-grid: #1d182c;
+  --o-radius-md: 16px;
+  --o-radius-lg: 22px;
+  --o-shadow-md: 0 10px 30px rgb(4 0 20 / 60%), 0 0 0 1px rgb(184 160 255 / 8%);
+  --o-shadow-lg: 0 20px 50px rgb(4 0 20 / 70%), 0 0 0 1px rgb(184 160 255 / 12%);
+  --o-focus-colour: #cfbfff;
+  --b-grad: linear-gradient(120deg, #b8a0ff 0%, #8fb4ff 55%, #7fd0ff 100%);
+  --d-page-out: 160ms;
+  --d-page-in: 460ms;
+  --d-row: 520ms;
+  --d-stagger: 34ms;
+  --d-card: 560ms;
+}
+
+/* ---------- Motion shared by every page ----------
+   Everything here moves only for people who haven't asked for reduced motion; app.css
+   also stops every animation and transition for them. Only transform, opacity, clip-path
+   and paint-only properties move, so nothing shifts the layout. */
+@media (prefers-reduced-motion: no-preference) {
+  /* Page changes: the content slides, the navigation stays put. */
+  @view-transition { navigation: auto; }
+  .topbar { view-transition-name: chrome; }
+  .nav { view-transition-name: tabs; }
+  main { view-transition-name: page; }
+  ::view-transition-old(page) { animation: var(--d-page-out) var(--o-ease-standard) both d-page-out; }
+  ::view-transition-new(page) { animation: var(--d-page-in) var(--o-ease) both d-page-in; }
+
+  /* Rows arrive one after another the first time a list draws. */
+  .table tbody tr, .list > li { animation: d-row-in var(--d-row) var(--o-ease) both; }
+  .table tbody tr:nth-child(2), .list > li:nth-child(2) { animation-delay: calc(1 * var(--d-stagger)); }
+  .table tbody tr:nth-child(3), .list > li:nth-child(3) { animation-delay: calc(2 * var(--d-stagger)); }
+  .table tbody tr:nth-child(4), .list > li:nth-child(4) { animation-delay: calc(3 * var(--d-stagger)); }
+  .table tbody tr:nth-child(5), .list > li:nth-child(5) { animation-delay: calc(4 * var(--d-stagger)); }
+  .table tbody tr:nth-child(6), .list > li:nth-child(6) { animation-delay: calc(5 * var(--d-stagger)); }
+  .table tbody tr:nth-child(7), .list > li:nth-child(7) { animation-delay: calc(6 * var(--d-stagger)); }
+  .table tbody tr:nth-child(8), .list > li:nth-child(8) { animation-delay: calc(7 * var(--d-stagger)); }
+  .table tbody tr:nth-child(n+9), .list > li:nth-child(n+9) { animation-delay: calc(8 * var(--d-stagger)); }
+  /* The live page redraws its recent list every few seconds: only rows that are new move. */
+  #recent-list > li { animation: none; }
+  #recent-list > li.is-new { animation: d-new-row 700ms var(--o-ease) both; }
+  #recent-list > li.is-new > a { animation: d-new-flash 2.4s ease-out both; }
+
+  .card, .tiles { animation: d-card-in var(--d-card) var(--o-ease) both; }
+  .tile__value.is-changed { animation: d-tick 520ms var(--o-ease) both; }
+
+  /* Hover and press. */
+  .button, .icon-button { transition: transform var(--o-dur-quick) var(--o-ease), background-color var(--o-dur-quick) var(--o-ease), border-color var(--o-dur-quick) var(--o-ease), box-shadow var(--o-dur-move) var(--o-ease), color var(--o-dur-quick) var(--o-ease); }
+  .button:active, .icon-button:active { transform: scale(0.97); }
+  .nav__link .icon { transition: transform var(--o-dur-move) var(--o-ease); }
+}
+@media (prefers-reduced-motion: no-preference) and (hover: hover) and (pointer: fine) {
+  .button:hover { transform: translateY(-1px); }
+  .nav__link:hover .icon { transform: translateX(2px); }
+  .table tbody tr:hover > :first-child { box-shadow: inset 2px 0 0 var(--o-primary); }
+  a.list__row:hover { transform: translateX(2px); }
+  a.list__row { transition: background-color var(--o-dur-quick) var(--o-ease), transform var(--o-dur-move) var(--o-ease); }
+}
+@keyframes d-page-out { to { opacity: 0; transform: translateY(-4px); } }
+@keyframes d-page-in { from { opacity: 0; transform: translateY(12px); } }
+@keyframes d-row-in { from { opacity: 0; transform: translateY(6px); } }
+@keyframes d-card-in { from { opacity: 0; transform: translateY(8px) scale(0.995); } }
+@keyframes d-new-row { from { opacity: 0; transform: translateX(-16px); } }
+@keyframes d-new-flash { from { background-color: color-mix(in srgb, var(--o-primary) 18%, transparent); } to { background-color: transparent; } }
+@keyframes d-tick { from { opacity: 0; transform: translateY(40%); } }
+@keyframes d-shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
+@keyframes d-ring { from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--o-live) 70%, transparent); } to { box-shadow: 0 0 0 0.45rem transparent; } }
+@keyframes d-scan { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+@keyframes d-wave-in { from { opacity: 0; transform: scaleY(0.05); } }
+
+/* Live: the "on a call" dot sends out rings instead of blinking. */
+.pill--live .pill__dot, .badge--live::before { animation: d-ring 1.6s var(--o-ease-standard) infinite; }
+
+/* Skeletons: the engine pill before its first answer, the waveform while it decodes. */
+.pill--unknown, .wave.is-loading {
+  background: linear-gradient(100deg, var(--o-surface-2) 30%, var(--o-surface-3) 50%, var(--o-surface-2) 70%);
+  background-size: 300% 100%; animation: d-shimmer 1.4s linear infinite;
+}
+
+/* Leaving a page: a thin bar runs along the top until the next page draws. */
+html.is-leaving::after {
+  content: ""; position: fixed; top: 0; left: 0; width: 40%; height: 2px; z-index: 100; pointer-events: none;
+  background: linear-gradient(90deg, transparent, var(--o-primary), transparent);
+  animation: d-scan 1.1s var(--o-ease-standard) 150ms infinite both;
+}
+
+/* Recording waveform (drawn by app.js above the native player). */
+.wave { position: relative; height: 3.5rem; margin-bottom: var(--o-space-3); border-radius: var(--o-radius-sm); cursor: pointer; --p: 0; }
+.wave svg { position: absolute; inset: 0; width: 100%; height: 100%; transform-origin: 50% 50%; }
+.wave.is-ready svg { animation: d-wave-in 700ms var(--o-ease) both; }
+.wave__all rect { fill: var(--o-line-strong); }
+.wave__played rect { fill: var(--o-primary); }
+.wave__played { clip-path: inset(0 calc((1 - var(--p)) * 100%) 0 0); }
+.wave::after {
+  content: ""; position: absolute; top: -2px; bottom: -2px; left: calc(var(--p) * 100%); width: 2px; border-radius: 1px;
+  background: var(--o-text); opacity: 0; transition: opacity var(--o-dur-quick) var(--o-ease);
+}
+.wave.is-playing::after, .wave:hover::after { opacity: 1; }
+.wave.is-playing .wave__played { filter: drop-shadow(0 0 6px color-mix(in srgb, var(--o-primary) 60%, transparent)); }
+
+/* ---------- Aurora look ---------- */
+/* Light behind the page: two soft glows on a fixed layer, drifting so slowly it reads as still. */
+body::before {
+  content: ""; position: fixed; inset: -20vmax; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(40vmax 30vmax at 18% 12%, rgb(140 100 255 / 14%), transparent 70%),
+    radial-gradient(36vmax 28vmax at 85% 90%, rgb(80 160 255 / 10%), transparent 70%);
+}
+body { background: var(--o-bg); isolation: isolate; }
+body.has-nav > .topbar { background: color-mix(in srgb, var(--o-surface) 70%, transparent); }
+
+/* Cards: a gradient rim, brighter at the top left, instead of a flat hairline. */
+.card {
+  border-color: transparent;
+  background:
+    linear-gradient(var(--o-surface), var(--o-surface)) padding-box,
+    linear-gradient(150deg, rgb(184 160 255 / 30%), var(--o-line) 35%, var(--o-line) 75%, rgb(111 183 255 / 18%)) border-box;
+}
+.tiles { border-color: rgb(184 160 255 / 22%); }
+h1 { background: var(--b-grad); -webkit-background-clip: text; background-clip: text; color: transparent; padding-bottom: 0.06em; }
+.button--primary, .badge--live, .pill--live, .nav__badge, .turn--attendant .bubble { background: var(--b-grad); border-color: transparent; color: var(--o-on-primary); }
+.mark__tile { fill: #b8a0ff; }
+@media (min-width: 1024px) { .nav__link[aria-current="page"] { background: linear-gradient(90deg, rgb(184 160 255 / 16%), rgb(184 160 255 / 4%)); box-shadow: inset 0 0 0 1px rgb(184 160 255 / 22%); } }
+@media (max-width: 1023px) { .nav__link[aria-current] { color: #cfbfff; } }
+.tile__label, .table thead th { color: #c9b8ff; }
+.timer { background: var(--b-grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.wave__played rect { fill: #a8b0ff; }
+
+/* The call in progress: one soft light runs round the card's edge. */
+.live-call:has(.badge--live) {
+  background:
+    linear-gradient(var(--o-surface), var(--o-surface)) padding-box,
+    conic-gradient(from var(--b-angle), rgb(184 160 255 / 60%), var(--o-line-strong) 22%, var(--o-line-strong) 78%, rgb(184 160 255 / 60%)) border-box;
+  box-shadow: 0 0 32px -16px rgb(184 160 255 / 30%);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  body::before { animation: b-drift 180s ease-in-out infinite alternate; }
+  .live-call:has(.badge--live) { animation: b-spin 9s linear infinite; }
+  .turn--new { animation: b-bubble 640ms var(--o-ease) both; }
+}
+@media (prefers-reduced-motion: no-preference) and (hover: hover) and (pointer: fine) {
+  .button--primary:hover { box-shadow: 0 8px 28px -6px rgb(150 130 255 / 60%); }
+  .card:hover { box-shadow: 0 12px 36px -18px rgb(150 130 255 / 35%); }
+  .card { transition: box-shadow var(--o-dur-move) var(--o-ease); }
+}
+@keyframes b-spin { to { --b-angle: 360deg; } }
+@keyframes b-drift { to { transform: translate3d(4vmax, -3vmax, 0) scale(1.08); } }
+@keyframes b-bubble { from { opacity: 0; transform: translateY(10px) scale(0.96); filter: blur(4px); } }
+@keyframes d-page-in { from { opacity: 0; transform: translateY(10px) scale(0.99); filter: blur(6px); } }

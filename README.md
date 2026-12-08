@@ -80,11 +80,11 @@ How the whole system fits together is written up in
 
 Dashboard 0.11 is made for engine 0.12.1 or later. With an older engine, the Security log, phone
 approval, Unlock and each person's last checks show a short "update the engine" note instead.
-- Light and dark themes (follows your system, or choose one), a thumb-friendly tab bar on
-  phones, keyboard and screen-reader friendly.
-- The black-and-white look comes from the shared Oliver brand tokens in [`brand/`](brand/):
-  one CSS file of colours, type, spacing and motion, with Inter self-hosted. Every text and
-  status colour meets WCAG AA (`python brand/check_contrast.py`).
+- Always dark, with motion that holds still when you ask for reduced motion, a thumb-friendly
+  tab bar on phones, keyboard and screen-reader friendly.
+- The type, spacing and motion come from the shared brand tokens in [`brand/`](brand/), with
+  Inter self-hosted; `dashboard/static/theme.css` lays the dark violet look on top. Every text
+  and status colour meets WCAG AA (`python brand/check_contrast.py`, and a test for theme.css).
 
 ### Everything stays on your network
 
