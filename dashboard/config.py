@@ -57,6 +57,11 @@ class Settings:
     secret_key_generated: bool = field(default=False, repr=False)
 
     @property
+    def plain_http_on_lan(self) -> bool:
+        """Reachable from other machines without cookie_secure: the password and session cross in clear."""
+        return not self.cookie_secure and self.bind not in ("127.0.0.1", "::1", "localhost")
+
+    @property
     def tz(self) -> ZoneInfo:
         return ZoneInfo(self.timezone)
 

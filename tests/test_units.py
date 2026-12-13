@@ -89,6 +89,19 @@ def test_config_file_and_env(tmp_path):
     assert s2.port == 9000 and s2.engine_token == "xyz" and s2.cookie_secure is True
 
 
+def test_check_config_warns_about_plain_http_off_this_machine(tmp_path, capsys, monkeypatch):
+    from dashboard.__main__ import main
+
+    monkeypatch.delenv("DASHBOARD_COOKIE_SECURE", raising=False)
+    cfg = tmp_path / "dashboard.toml"
+    cfg.write_text(f'[server]\nbind = "192.0.2.20"\n[auth]\npassword_hash = "{_HASH}"\n')
+    assert main(["-c", str(cfg), "check-config"]) == 0
+    assert "cookie_secure" in capsys.readouterr().out
+    cfg.write_text(f'[server]\nbind = "127.0.0.1"\n[auth]\npassword_hash = "{_HASH}"\n')
+    assert main(["-c", str(cfg), "check-config"]) == 0
+    assert "cookie_secure" not in capsys.readouterr().out  # behind a TLS proxy on this machine: fine
+
+
 def test_config_requires_password_hash(tmp_path):
     cfg = tmp_path / "dashboard.toml"
     cfg.write_text("[server]\nport = 8098\n")

@@ -214,10 +214,10 @@ Settings come from the TOML file; the environment variables override it.
 | `server.bind` | `DASHBOARD_BIND` | `127.0.0.1` | Address to listen on. Use the host's LAN address, or `0.0.0.0` behind a firewall. |
 | `server.port` | `DASHBOARD_PORT` | `8098` | Port to listen on. |
 | `server.secret_key` | `DASHBOARD_SECRET_KEY` | random | Signs session cookies; at least 32 characters. If unset, one is made once and kept in the data folder as `session.key`; only without a writable data folder do sessions end on restart. |
-| `server.cookie_secure` | `DASHBOARD_COOKIE_SECURE` | `false` | Mark cookies `Secure`. Turn on when serving over HTTPS. |
+| `server.cookie_secure` | `DASHBOARD_COOKIE_SECURE` | `false` | Mark cookies `Secure`. Turn on when serving over HTTPS (see [HTTPS](#https)). |
 | `server.session_hours` | | `12` | How long a sign-in lasts. |
 | `server.timezone` | `DASHBOARD_TIMEZONE` | `Australia/Melbourne` | Time zone for dates and times on screen. |
-| `server.data_dir` | `DASHBOARD_DATA_DIR` | `$STATE_DIRECTORY` | Folder for `contacts.json`. Without a writable folder, contacts are read-only. |
+| `server.data_dir` | `DASHBOARD_DATA_DIR` | `$STATE_DIRECTORY` | Folder for `contacts.json` and the signed-out sessions and app tokens. Without a writable folder, contacts are read-only and a restart forgets sign-outs. |
 | `engine.url` | `DASHBOARD_ENGINE_URL` | `http://127.0.0.1:8099` | The engine's HTTP API. |
 | `engine.token` | `DASHBOARD_ENGINE_TOKEN` | empty | The engine's `api_token`. Never sent to browsers. |
 | `engine.timeout_s` | | `5` | Timeout for engine requests. |
@@ -236,6 +236,26 @@ Commands:
   input when that isn't a terminal.
 - `python -m dashboard check-config` validates the configuration and exits.
 
+## HTTPS
+
+Over plain HTTP the password, the session cookie, recordings and transcripts cross your network
+unencrypted. Keep `server.bind = "127.0.0.1"` and put HTTPS in front, then set
+`cookie_secure = true`:
+
+- **Tailscale**: `tailscale serve --bg 8098`, then open `https://<machine>.<tailnet>.ts.net`.
+- **Caddy** on the same machine, with its own local certificate authority:
+
+  ```
+  dashboard.home.arpa {
+      tls internal
+      reverse_proxy 127.0.0.1:8098
+  }
+  ```
+
+The dashboard takes the client address and scheme (`X-Forwarded-For`, `X-Forwarded-Proto`) only from a
+proxy on 127.0.0.1, so run the proxy on the same machine. `check-config` and start-up warn when the
+dashboard is reachable from other machines without `cookie_secure`.
+
 ## Security notes
 
 - **LAN only.** There is one admin account and no multi-factor sign-in. Never expose the port to
@@ -246,8 +266,8 @@ Commands:
   token). Restarting or updating the engine or the dashboard never signs anyone out: the cookie
   only depends on `server.secret_key` (made once and kept in the data folder when unset). Lax so a link from a notification opens the dashboard signed in; cross-site
   POSTs still carry no cookie. Signing out revokes that session on the server too, so a
-  copied cookie stops working; the live feed closes within 30 seconds. Set
-  `cookie_secure = true` if you put the dashboard behind HTTPS.
+  copied cookie stops working, also after a restart when `server.data_dir` is set; the live
+  feed closes within 30 seconds. Set `cookie_secure = true` behind HTTPS ([HTTPS](#https)).
 - **CSRF**: every POST needs a per-session token and a same-origin `Origin` header when the
   browser sends one. The sign-in form has its own token.
 - **Sign-in rate limit**: after `login_attempts` failures from one address within

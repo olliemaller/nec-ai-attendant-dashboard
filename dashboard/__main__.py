@@ -10,6 +10,12 @@ import sys
 from . import __version__
 from .config import ConfigError, load_settings
 
+PLAIN_HTTP = (
+    "Note: server.cookie_secure is off and the dashboard is reachable from other machines: the password, "
+    "session cookie, recordings and transcripts cross the network unencrypted. Put it behind HTTPS "
+    "(README: HTTPS) and set cookie_secure = true."
+)
+
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m dashboard", description="NEC AI attendant LAN dashboard")
@@ -53,6 +59,8 @@ def main(argv: list[str] | None = None) -> int:
             print("Note: server.secret_key is not set; sessions will end on every restart.")
         if not settings.engine_token:
             print("Note: engine.token is empty; the engine will probably reject requests.")
+        if settings.plain_http_on_lan:
+            print(PLAIN_HTTP)
         return 0
 
     if getattr(args, "bind", None):
@@ -64,6 +72,8 @@ def main(argv: list[str] | None = None) -> int:
 
     from .app import create_app
 
+    if settings.plain_http_on_lan:
+        logging.getLogger("dashboard").warning(PLAIN_HTTP)
     if settings.bind in ("0.0.0.0", "::"):
         logging.getLogger("dashboard").warning(
             "Listening on all interfaces. Keep this dashboard on your LAN; never forward it to the internet."

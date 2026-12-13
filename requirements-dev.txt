@@ -1,4 +1,4 @@
--r requirements.txt
+-r requirements.in
 numpy>=1.26
 pytest>=8
 ruff>=0.6

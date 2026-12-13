@@ -4,6 +4,23 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.11.3] - 2026-12-13
+
+### Security
+
+- **Sign-outs survive a restart.** Since 0.11.0 sessions outlive a restart, so signed-out sessions and app
+  tokens are now kept in `server.data_dir` too (`revoked-sessions.json`, `revoked-app-tokens.json`). A
+  copied cookie or a lost phone's token stays signed out after the dashboard restarts. Without a data
+  folder they are kept in memory as before.
+- **Plain HTTP warning.** `check-config` and start-up warn when the dashboard is reachable from other
+  machines with `cookie_secure` off, and the README has an HTTPS section (Tailscale serve or Caddy).
+- **Locked dependencies.** `requirements.txt` is a lock with hashes (source in `requirements.in`), which is
+  what the engine's updater installs as root. Actions are pinned to commits, ruff to a version,
+  dependabot watches actions and pip, and the release workflow grants `contents: write` only to its job.
+
+The first update to this version installs the locked package versions, which may differ from the ones
+installed now.
+
 ## [0.11.2] - 2026-12-07
 
 ### Fixed

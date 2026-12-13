@@ -195,7 +195,13 @@ def create_app(
     engine = EngineClient(
         settings.engine_url, settings.engine_token, settings.engine_timeout_s, transport=transport
     )
-    sessions = SessionManager(settings.secret_key, settings.session_hours * 3600, settings.password_hash)
+    state_dir = Path(settings.data_dir) if settings.data_dir else None  # where the sign-out list is saved
+    sessions = SessionManager(
+        settings.secret_key,
+        settings.session_hours * 3600,
+        settings.password_hash,
+        revoked_file=state_dir / "revoked-sessions.json" if state_dir else None,
+    )
     limiter = LoginRateLimiter(
         settings.login_attempts, settings.login_window_s, settings.login_global_attempts
     )
@@ -234,6 +240,7 @@ def create_app(
         settings.app_token_days * 86400,
         settings.password_hash,
         salt="nad-app-token",
+        revoked_file=state_dir / "revoked-app-tokens.json" if state_dir else None,
     )
     app.state.app_tokens = app_tokens
 

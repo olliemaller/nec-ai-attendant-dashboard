@@ -174,3 +174,16 @@ def test_sign_in_page_shows_the_version_for_the_updater(client):
 
     resp = client.get("/login")
     assert resp.status_code == 200 and __version__ in resp.text
+
+
+def test_sign_out_survives_a_restart(tmp_path):
+    from dashboard.security import SessionManager
+
+    path = tmp_path / "revoked-sessions.json"
+    first = SessionManager("k" * 40, 3600, "$argon2id$x", revoked_file=path)
+    cookie, session = first.issue("admin")
+    first.revoke(session)
+    again = SessionManager("k" * 40, 3600, "$argon2id$x", revoked_file=path)  # the dashboard restarted
+    assert again.load(cookie) is None
+    other, _ = again.issue("admin")
+    assert again.load(other) is not None
