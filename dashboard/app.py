@@ -195,7 +195,7 @@ def create_app(
     engine = EngineClient(
         settings.engine_url, settings.engine_token, settings.engine_timeout_s, transport=transport
     )
-    state_dir = Path(settings.data_dir) if settings.data_dir else None  # sign-outs saved here last
+    state_dir = Path(settings.data_dir) if settings.data_dir else None  # where the sign-out list is saved
     sessions = SessionManager(
         settings.secret_key,
         settings.session_hours * 3600,
