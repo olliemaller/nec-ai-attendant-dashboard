@@ -57,7 +57,35 @@ SETTINGS_KEYS = {
     "learn_callers": bool,
     "learn_lessons": bool,
     "review_time": "time",
+    # engine 0.12.1+: clone defences and phone approval
+    "voice_two_factor": "two_factor",
+    "voice_challenge_rounds": int,
+    "voice_answer_start_within": float,
+    "approval_notify": "approval",
+    "approval_required": bool,
+    "approval_timeout": int,
 }
+SECURITY_SETTINGS = (
+    "voice_two_factor",
+    "approval_notify",
+    "approval_required",
+    "approval_timeout",
+    "voice_challenge_rounds",
+    "voice_answer_start_within",
+    "voice_threshold",
+    "voice_max_fails",
+)
+SECURITY_KINDS = (
+    "voice_failed",
+    "pin_failed",
+    "lockout",
+    "pin_fallback",
+    "house_control",
+    "approval_denied",
+    "approval_timeout",
+    "unlocked",
+    "settings_changed",
+)
 LIMITS = {
     "barge_rms": (0, 32767),
     "barge_echo_factor": (0.0, 10.0),
@@ -68,6 +96,9 @@ LIMITS = {
     "llm_slot": (-1, 15),
     "tts_speed": (0.7, 1.3),
     "retention_days": (7, 3650),
+    "voice_challenge_rounds": (1, 3),
+    "voice_answer_start_within": (0.0, 5.0),
+    "approval_timeout": (15, 120),
 }
 SUMMARY_KEYS = (
     "id",
@@ -86,12 +117,14 @@ SUMMARY_KEYS = (
     "duration_s",
     "first_words_ms_avg",
     "recording",
+    "verified_by",
 )
 
 
 class MockState:
     def __init__(self, seed: int = 7):
         self.started = time.monotonic()
+        self.version = "0.12.1-mock"
         self.rng = random.Random(seed + 1)
         self.calls, self.messages = generate(seed=seed)
         self.allow = ["0491570156", "0491570157"]
@@ -146,7 +179,16 @@ class MockState:
             "learn_callers": True,
             "learn_lessons": True,
             "review_time": "03:30",
+            "voice_two_factor": ["house", "messages", "who_is_home"],
+            "voice_challenge_rounds": 2,
+            "voice_answer_start_within": 2.0,
+            "approval_notify": {"Alex": "mobile_app_alexs_phone"},
+            "approval_required": False,
+            "approval_timeout": 45,
         }
+        # Fictional phones Home Assistant knows (notify.mobile_app_*).
+        self.phones = ["mobile_app_alexs_phone", "mobile_app_sams_phone"]
+        self.approval_result = "approved"
         self.started_whisper = "large-v3-turbo"
         self.home_tokens: set[str] = set()
         self.install: dict = {"state": "idle"}
@@ -172,21 +214,39 @@ class MockState:
             },
         }
         self.enrolment: dict | None = None
+        self.locks: dict[str, set[str]] = {"Sam": {"voice"}}  # Sam failed too many voice checks this hour
         self.voice_checks = [
             {
                 "time": (now - timedelta(hours=h)).isoformat(timespec="seconds"),
                 "call_id": None,
-                "person": "Alex",
+                "person": who,
                 "kind": k,
                 "score": sc,
                 "passed": ok,
                 "detail": d,
+                "round": rnd,
+                "verified_by": vb,
             }
-            for h, k, sc, ok, d in (
-                (3, "pin", None, True, "ok"),
-                (3, "voice", 0.71, True, "ok"),
-                (30, "voice", 0.31, False, "voice didn't match"),
-                (290, "enrol", 0.82, True, "6 sentences"),
+            for h, who, k, sc, ok, d, rnd, vb in (
+                (1, "Sam", "voice", 0.33, False, "voice didn't match", 1, ""),
+                (3, "Alex", "pin", None, True, "ok", None, "voice+pin+app"),
+                (3, "Alex", "voice", 0.71, True, "ok", 2, "voice+pin+app"),
+                (3, "Alex", "voice", 0.74, True, "ok", 1, "voice+pin+app"),
+                (30, "Alex", "voice", 0.31, False, "voice didn't match", 1, ""),
+                (290, "Alex", "enrol", 0.82, True, "6 sentences", None, ""),
+            )
+        ]
+        sec = lambda h: (now - timedelta(hours=h)).isoformat(timespec="seconds")  # noqa: E731
+        self.security = [
+            {"id": i + 1, "time": sec(h), "kind": k, "person": who, "call_id": None, "caller": c, "action": a}
+            for i, (h, k, who, c, a) in enumerate(
+                (
+                    (30, "voice_failed", "Alex", "***313", "verify"),
+                    (6, "settings_changed", "", "", "approval_notify"),
+                    (3, "house_control", "Alex", "***156", "turn on the porch light"),
+                    (1.2, "voice_failed", "Sam", "***313", "verify"),
+                    (1, "lockout", "Sam", "***313", "voice"),
+                )
             )
         ]
         # Learning (fictional): two caller notes, one approved rule and one suggestion waiting.
@@ -234,6 +294,24 @@ class MockState:
             },
         ]
         self.clients: set[WebSocket] = set()
+        # One outside call confirmed by voice, PIN and a tap on Alex's phone (engine 0.12.1+ records how).
+        for c in self.calls:
+            if c["mode"] == "outside" and c.get("allowlisted"):
+                c["verified_by"] = "voice+pin+app"
+                break
+
+    def security_event(self, kind: str, person: str = "", action: str = "") -> dict:
+        event = {
+            "id": max((e["id"] for e in self.security), default=0) + 1,
+            "time": datetime.now(TZ).isoformat(timespec="seconds"),
+            "kind": kind,
+            "person": person,
+            "call_id": None,
+            "caller": "",
+            "action": action,
+        }
+        self.security.append(event)
+        return event
 
     def next_call_id(self) -> str:
         self.call_seq = getattr(self, "call_seq", 900000) + 1
@@ -372,7 +450,7 @@ def create_mock_app(
         active = sum(1 for c in state.calls[:5] if c.get("status") == "live")
         last = next((c["started_at"] for c in state.calls), None)
         return {
-            "version": "0.1.0-mock",
+            "version": state.version,
             "uptime_s": int(time.monotonic() - state.started) + 86_400 * 3 + 3_600 * 5,
             "answering_outside": state.settings["answering_outside"],
             "active_calls": active,
@@ -484,6 +562,20 @@ def create_mock_app(
             elif kind == "map":
                 if not isinstance(value, dict):
                     raise HTTPException(400, f"{key} must be words and sounds")
+            elif kind == "two_factor":
+                if not isinstance(value, list) or not all(
+                    v in ("house", "messages", "who_is_home") for v in value
+                ):
+                    raise HTTPException(400, f"{key} must be a list from: house, messages, who_is_home")
+            elif kind == "approval":
+                if not isinstance(value, dict) or not all(
+                    isinstance(v, str) and re.fullmatch(r"(notify\.)?[a-z0-9_]{1,80}", v)
+                    for v in value.values()
+                ):
+                    raise HTTPException(400, f"{key} must map people to notify services")
+                if any(p not in state.voice_people for p in value):
+                    raise HTTPException(400, "approval_notify: someone isn't a person in the directory")
+                value = {p: v.removeprefix("notify.") for p, v in value.items()}
             elif kind == "homes":
                 if not isinstance(value, list) or not all(
                     isinstance(h, dict) and re.fullmatch(r"[a-z][a-z0-9_]{0,31}", str(h.get("key", "")))
@@ -499,7 +591,12 @@ def create_mock_app(
                 if not low <= value <= high:
                     raise HTTPException(400, f"{key} must be between {low} and {high}")
             changes[key] = value
+        changed = [k for k in SECURITY_SETTINGS if k in changes and state.settings.get(k) != changes[k]]
         state.settings.update(changes)
+        if changed:
+            await state.broadcast(
+                "security", state.security_event("settings_changed", "", ", ".join(changed))
+            )
         return state.settings
 
     # ---- other homes, restart, installing updates ----
@@ -597,8 +694,11 @@ def create_mock_app(
                     if row.get("enrolled") and row.get("consistency") is not None
                     else None,
                     "pin_set": bool(row.get("pin_set")),
-                    "locked": False,
+                    "locked": bool(state.locks.get(person)),
                     "phones": row.get("phones", ["house"] if row.get("enrolled") else []),
+                    "locks": {k: k in state.locks.get(person, set()) for k in ("voice", "pin")},
+                    "approve_on": state.settings.get("approval_notify", {}).get(person),
+                    "recent_checks": [c for c in state.voice_checks if c["person"] == person][:10],
                 }
             )
         public = None if e is None else {k: v for k, v in e.items() if k not in ("armed", "expires_in")}
@@ -612,6 +712,11 @@ def create_mock_app(
             "people": people,
             "enrolment": public,
             "checks": state.voice_checks[:20],
+            "max_fails": state.settings["voice_max_fails"],
+            "enrol_minutes": state.settings["voice_enrol_minutes"],
+            "rounds": state.settings.get("voice_challenge_rounds"),
+            "answer_start_within": state.settings.get("voice_answer_start_within"),
+            "two_factor": state.settings.get("voice_two_factor"),
         }
 
     def voice_person(name: str) -> str:
@@ -659,6 +764,41 @@ def create_mock_app(
             raise HTTPException(400, "a PIN is 4 to 6 digits")
         state.voice.setdefault(person, {})["pin_set"] = pin is not None
         return {"ok": True}
+
+    @app.delete("/api/v1/voice/people/{person}/lockout")
+    async def voice_unlock(person: str):
+        if person not in state.voice_people:
+            raise HTTPException(404, "no such person")
+        state.locks.pop(person, None)
+        await state.broadcast("security", state.security_event("unlocked", person, "voice, pin"))
+        return {"ok": True}
+
+    # ---- security log and phone approval (engine 0.12.1+) ----
+    @app.get("/api/v1/security")
+    async def security(
+        limit: int = Query(50, ge=1, le=500), before: int | None = None, kind: str = "", person: str = ""
+    ):
+        if kind and kind not in SECURITY_KINDS:
+            raise HTTPException(400, "unknown kind")
+        rows = [
+            e
+            for e in reversed(state.security)
+            if (before is None or e["id"] < before)
+            and (not kind or e["kind"] == kind)
+            and (not person or e["person"] == person)
+        ]
+        return rows[:limit]
+
+    @app.get("/api/v1/approval/services")
+    async def approval_services():
+        return {"services": state.phones}
+
+    @app.post("/api/v1/approval/test")
+    async def approval_test(body: Annotated[dict, Body()]):
+        person = voice_person(str(body.get("person", "")))
+        if not state.settings["approval_notify"].get(person):
+            raise HTTPException(400, f"{person} has no phone set for approval")
+        return {"result": state.approval_result}
 
     # ---- test calls (engine 0.5+) ----
     test_scripts = {

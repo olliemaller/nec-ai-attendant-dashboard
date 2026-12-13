@@ -226,6 +226,26 @@ class EngineClient:
             "PUT", f"/api/v1/voice/people/{quote(person, safe='')}/pin", json={"pin": pin}
         )
 
+    async def voice_unlock(self, person: str) -> Any:
+        return await self._json("DELETE", f"/api/v1/voice/people/{quote(person, safe='')}/lockout")
+
+    # Security log and phone approval (engine 0.12.1+).
+    async def security(
+        self, limit: int = 50, before: int | None = None, kind: str = "", person: str = ""
+    ) -> list[dict]:
+        params: dict[str, Any] = {"limit": limit}
+        for key, value in (("before", before), ("kind", kind), ("person", person)):
+            if value:
+                params[key] = value
+        return await self._shaped(list, "GET", "/api/v1/security", params=params)
+
+    async def approval_services(self) -> dict:
+        return await self._shaped(dict, "GET", "/api/v1/approval/services")
+
+    async def approval_test(self, person: str) -> dict:
+        # The engine waits for the tap: up to approval_timeout (at most 120 s).
+        return await self._shaped(dict, "POST", "/api/v1/approval/test", json={"person": person}, timeout=135)
+
     # Learning between calls (engine 0.4+): caller notes and the household's rules.
     async def learning_callers(self) -> list[dict]:
         return await self._shaped(list, "GET", "/api/v1/learning/callers")

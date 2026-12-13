@@ -4,13 +4,14 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
-## [0.10.3] - 2026-12-13
+## [0.11.3] - 2026-12-13
 
 ### Security
 
-- **Sign-outs survive a restart.** Signed-out sessions and app tokens are kept in `server.data_dir`
-  (`revoked-sessions.json`, `revoked-app-tokens.json`), so a copied cookie or a lost phone's token stays
-  signed out after the dashboard restarts. Without a data folder they are kept in memory as before.
+- **Sign-outs survive a restart.** Since 0.11.0 sessions outlive a restart, so signed-out sessions and app
+  tokens are now kept in `server.data_dir` too (`revoked-sessions.json`, `revoked-app-tokens.json`). A
+  copied cookie or a lost phone's token stays signed out after the dashboard restarts. Without a data
+  folder they are kept in memory as before.
 - **Plain HTTP warning.** `check-config` and start-up warn when the dashboard is reachable from other
   machines with `cookie_secure` off, and the README has an HTTPS section (Tailscale serve or Caddy).
 - **Locked dependencies.** `requirements.txt` is a lock with hashes (source in `requirements.in`), which is
@@ -19,6 +20,85 @@ All notable changes to this project are documented here. The format follows
 
 The first update to this version installs the locked package versions, which may differ from the ones
 installed now.
+
+## [0.11.2] - 2026-12-07
+
+### Fixed
+
+- **Sign-in limit behind a reverse proxy**: the dashboard now takes the client address from
+  `X-Forwarded-For`, but only when the request comes from 127.0.0.1 (a proxy such as Caddy on the same
+  host). Before, every browser behind the proxy looked like 127.0.0.1, so one person's failed sign-ins
+  could lock everyone out. A forwarded address sent from anywhere else is still ignored.
+
+## [0.11.1] - 2026-12-06
+
+Fixes from a visual check of every page in a browser, at desktop and phone widths, in both themes and with
+large text. No new features.
+
+### Fixed
+
+- **Security log**: "Nothing here yet." lines up with the column headings instead of touching the card's edge.
+  The filter's Show button matches the Calls page (same height and style as the fields). The time no longer
+  wraps onto three lines. On phones each event is a short card, like the call list, instead of a table you
+  have to scroll sideways. With an older engine, the "Connecting…" badge that never connected is gone.
+  The Detail column no longer repeats the badge as an internal code (`unlocked`, `verify`…): it is empty
+  then, names which lock (Voice, PIN), and names changed settings as the Voice ID page does. What a caller
+  asked the house to do still shows as is. Live events get the same wording.
+  An event that arrives while the page is open shows its time the same way as the rows below it, in the
+  dashboard's timezone, and no longer has a stray dash in front of its badge.
+- **Voice ID**: on phones the page no longer zooms out (a person's last checks made it wider than the
+  screen). Recent checks fits its half-width card: name, check and score share a column, and the result
+  sits under its badge, instead of the table running off the right edge. The phone picker's Save button is button-sized instead of half the card wide. "Needs voice AND
+  PIN" sits in the card like the other settings instead of in a grey box. With an older engine there is no
+  empty gap above Save. Both paragraphs under People use the same text size. Test approvals that got no
+  answer or couldn't be sent show as a warning instead of a green tick.
+- **Text fields without a type** (what a house phone dials, the AI model address and name, other homes,
+  household and directory names) now look like every other field, in light and dark, instead of the
+  browser's plain box.
+- **Large text**: the call list scrolls sideways inside its card instead of cutting off columns and making
+  the whole page scroll; Health's labels wrap instead of pushing values out of the card; the phone tab bar
+  shortens long labels instead of growing wider than the screen.
+- Health: a little room between the versions and "Last checked".
+
+## [0.11.0] - 2026-12-06
+
+Made for engine 0.12.1 or later. With an older engine the new parts show a short "update the engine" note.
+
+### Added
+
+- **Security log** (new page, under More): every security event the engine reports. That covers failed voice
+  checks, wrong PINs, lockouts, PIN fallbacks, phone approvals denied or unanswered, house control from
+  outside phones, unlocks and security-setting changes. New events appear live; history pages back 50 at a
+  time, filters by kind and person, and each event links to its call. Callers show their last 3 digits only.
+- **Phone approval on the Voice ID page**: each person shows "Approve on: <phone>" or "No phone set", and
+  picks their phone from Home Assistant's mobile app phones (a list, not typed). **Send test approval** sends
+  a harmless request through the engine's real approval path and reports Approved, Denied or No answer.
+  Nothing is unlocked either way.
+- **Lockouts**: each person shows whether their voice or their PIN is locked, with an **Unlock** button
+  (logged as a security event).
+- **Each person's last 10 checks**: score against their pass mark, passed or failed, the challenge round and
+  how the call was confirmed.
+- **Security settings**: what needs voice AND PIN (house control, messages, who's home), rounds of words,
+  how soon an answer must start, how long to wait for a phone approval, and whether approval is required.
+  Each comes with plain-English help and the trade-off.
+- **Calls** show how a household caller was confirmed: Voice, PIN only, Voice + PIN, or "+ phone".
+- **Health** lists the engine and dashboard versions together, next to the updates for each.
+
+### Changed
+
+- **Setting up from a mobile** (engine 0.11.2): press the button, then call the house from your mobile
+  within the set-up time; you go straight to set-up. Asking for voice setup still works from numbers
+  that aren't on the Always put through list.
+
+### Fixed
+
+- **Restarts no longer sign you out.** The session cookie only depends on `server.secret_key`. When that is
+  unset, a key is now made once and kept in the data folder (`session.key`, mode 600) instead of a new
+  random one on every start. A session in use is renewed past half its life, so only a dashboard left
+  alone for `session_hours` signs out. An engine restart, update or refused token shows "Engine offline";
+  it never sends you to sign in.
+- The live feed now closes with "Signed out" when the session has ended. Before, a refusal before the socket
+  opened looked like a dropped connection, so the page kept reconnecting.
 
 ## [0.10.2] - 2026-12-06
 

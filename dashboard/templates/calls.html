@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import call_badge, caller_label, caller_sub, icon %}
+{% from "_macros.html" import call_badge, caller_label, caller_sub, icon, verified_badge %}
 {% block title %}Calls{% endblock %}
 {% block content %}
 <div class="page-head">
@@ -89,7 +89,7 @@
         </td>
         <td data-label="Mode">{{ c.mode | mode_label }}</td>
         <td data-label="Outcome">
-          <span class="outcome-cell">{{ call_badge(c) }}{% if c.target %} <span class="muted truncate">→ <bdi>{{ c.target }}</bdi></span>{% endif %}{% if c.flags %} <span class="badge badge--warn" title="Safeguards: {{ c.flags | join(', ') }}">Flagged</span>{% endif %}</span>
+          <span class="outcome-cell">{{ call_badge(c) }}{% if c.target %} <span class="muted truncate">→ <bdi>{{ c.target }}</bdi></span>{% endif %}{% if c.flags %} <span class="badge badge--warn" title="Safeguards: {{ c.flags | join(', ') }}">Flagged</span>{% endif %}{% if c.verified_by %} {{ verified_badge(c.verified_by) }}{% endif %}</span>
         </td>
         <td data-label="Duration" class="num">{{ c.duration_s | duration }}</td>
         <td data-label="Answered in" class="num">{{ c.first_words_ms_avg | ms }}</td>

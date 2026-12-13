@@ -111,6 +111,9 @@ abbr[title] { text-decoration: underline dotted; text-underline-offset: 3px; cur
     padding: 0.3rem 0.1rem; font-size: 0.6875rem; font-weight: var(--o-weight-semibold); letter-spacing: 0.01em;
   }
   .nav__link .icon { width: 1.5rem; height: 1.5rem; stroke-width: 1.7; }
+  /* Large text: a long label shortens instead of pushing the tab bar wider than the screen. */
+  .nav__link { min-width: 0; }
+  .nav__link > span:not(.nav__badge) { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .nav__link[aria-current] .icon { stroke-width: 2.3; }
   .nav__link:active { opacity: 0.55; }
   .nav__badge { position: absolute; top: 0.2rem; left: calc(50% + 0.35rem); box-shadow: 0 0 0 2px var(--o-bg); }
@@ -201,14 +204,14 @@ abbr[title] { text-decoration: underline dotted; text-underline-offset: 3px; cur
   background: var(--o-surface); border: 1px solid var(--o-line); border-radius: var(--o-radius-lg);
   padding: var(--o-space-6); min-width: 0;
 }
-.card--flush { padding: 0; overflow: hidden; }
+.card--flush { padding: 0; overflow: auto hidden; position: relative; }
 .page > .card, .page > section.card { margin-bottom: var(--o-space-4); }
 .card__head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--o-space-3); margin-bottom: var(--o-space-5); }
 .card__head > form .button, .card__head > .button { white-space: nowrap; }
 .card__head > form { margin: 0; }
 .card__head h2 { display: flex; align-items: center; gap: 0.5rem; }
 .card__head h2 .icon { color: var(--o-text-2); }
-.card__head h2 + .muted { margin-top: 0.35rem; font-size: 0.875rem; max-width: 52ch; }
+.card__head h2 + .muted, .card__head h2 + .muted + .muted { margin-top: 0.35rem; font-size: 0.875rem; max-width: 52ch; }
 
 /* Figures: one hairline-divided strip, like the stats on maller.com.au. */
 .tiles {
@@ -266,7 +269,7 @@ form[aria-busy="true"] .button[type="submit"] { opacity: 0.6; }
 .field__help { font-size: var(--o-text-sm); color: var(--o-text-2); margin: 0; }
 .field__error { font-size: var(--o-text-sm); color: var(--o-bad); margin: 0; font-weight: var(--o-weight-semibold); }
 .field-row { display: grid; gap: var(--o-space-4); grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
-input[type="text"], input[type="search"], input[type="password"], input[type="tel"], input[type="number"],
+input:not([type]), input[type="text"], input[type="search"], input[type="password"], input[type="tel"], input[type="number"],
 input[type="date"], input[type="time"], select, textarea {
   width: 100%; min-height: 2.75rem; padding: 0.55rem 0.85rem; border-radius: var(--o-radius-sm);
   border: 1px solid var(--o-control); background: var(--o-surface); color: var(--o-text);
@@ -334,6 +337,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
   border-radius: var(--o-radius-md); background: var(--o-good-soft); color: var(--o-good); font-weight: var(--o-weight-semibold); font-size: 0.875rem;
   animation: rise var(--o-dur-enter) var(--o-ease);
 }
+.notice--warn { background: var(--o-warn-soft); color: var(--o-warn); }
 
 /* ---------- Badges, chips, status ---------- */
 .badge {
@@ -430,6 +434,7 @@ a.list__row {
 .list__main strong { font-weight: var(--o-weight-semibold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .list__main .muted { font-size: var(--o-text-sm); }
 .list__empty { padding: var(--o-space-4) 0; }
+.card--flush > .list__empty { padding: var(--o-space-4) var(--o-space-5); }
 .list--numbers form { margin: 0; flex: none; }
 .list--nav a.list__row { margin: 0; justify-content: flex-start; min-height: 3rem; padding: 0.6rem var(--o-space-4); border-radius: 0; }
 .list--nav li + li a.list__row::before { left: calc(var(--o-space-4) + var(--o-space-3) + 1.15em); right: 0; }
@@ -455,7 +460,8 @@ a.list__row {
 .disclosure .stack { gap: var(--o-space-3); align-items: flex-start; }
 details.card.disclosure { padding-top: var(--o-space-3); padding-bottom: var(--o-space-3); }
 
-.kv { display: grid; grid-template-columns: max-content 1fr; gap: 0; margin: 0; }
+.kv { display: grid; grid-template-columns: fit-content(50%) minmax(0, 1fr); gap: 0; margin: 0; }
+.kv + .muted { margin-top: var(--o-space-3); }
 .kv dt, .kv dd { padding: 0.6rem 0; border-bottom: 1px solid var(--o-line); }
 .kv dt:last-of-type, .kv dd:last-of-type { border-bottom: 0; }
 .kv dt { color: var(--o-text-2); font-size: 0.875rem; padding-right: var(--o-space-6); }
@@ -713,7 +719,10 @@ fieldset > .muted { margin: 0 0 var(--o-space-4); }
 .voice-person .badges { display: flex; flex-wrap: wrap; gap: var(--o-space-1); margin-top: var(--o-space-1); }
 .voice-person__actions { display: flex; gap: var(--o-space-2); flex-wrap: wrap; }
 .voice-person__actions form { margin: 0; }
-.voice-pin { flex-basis: 100%; }
+.voice-pin { flex-basis: 100%; min-width: 0; }
+/* Recent checks sits in a half-width card: three columns, the name and result wrap. */
+.table--checks td { overflow-wrap: anywhere; }
+.table--checks .stack-xs { align-items: flex-start; }
 .voice-pin summary { cursor: pointer; font-weight: var(--o-weight-semibold); font-size: var(--o-text-sm); color: var(--o-text-2); }
 .voice-pin[open] summary { margin-bottom: var(--o-space-2); }
 .voice-pin .contact-add { margin: var(--o-space-3) 0 var(--o-space-2); }
@@ -768,3 +777,25 @@ fieldset > .muted { margin: 0 0 var(--o-space-4); }
 @media (max-width: 560px) { .learning-add { grid-template-columns: 1fr; } }
 #rules > .card__head { flex-wrap: wrap; }
 #rules > .card__head > div { flex: 1 1 20rem; }
+
+/* ---------- Security log, 0.11.1 sweep ---------- */
+.filters--short { grid-template-columns: repeat(2, minmax(0, 16rem)) auto; }
+@media (max-width: 1020px) { .filters--short { grid-template-columns: 1fr 1fr; } }
+.contact-add--one { grid-template-columns: minmax(0, 1fr) auto; }
+fieldset.field { border: 0; padding: 0; margin: 0; min-width: 0; }
+fieldset.field > legend { margin-bottom: var(--o-space-2); }
+/* Phones: each event is a short card, like the call list. */
+@media (max-width: 720px) {
+  .table--events thead { display: none; }
+  .table--events, .table--events tbody, .table--events td { display: block; }
+  .table--events tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.3rem var(--o-space-3); padding: var(--o-space-4); border-bottom: 1px solid var(--o-line); }
+  .table--events tbody tr:last-child { border-bottom: 0; }
+  .table--events td { border: 0; padding: 0; min-width: 0; }
+  .table--events td[data-label="What"], .table--events td[data-label="Who"], .table--events td[data-label="Detail"] { grid-column: 1; }
+  .table--events td[data-label="When"], .table--events td[data-label="Caller"], .table--events td[data-label="Call"] { grid-column: 2; justify-self: end; }
+  .table--events td[data-label="What"], .table--events td[data-label="When"] { grid-row: 1; }
+  .table--events td[data-label="Who"], .table--events td[data-label="Caller"] { grid-row: 2; }
+  .table--events td[data-label="Detail"], .table--events td[data-label="Call"] { grid-row: 3; }
+  .table--events td[data-label="When"], .table--events td[data-label="Detail"] { font-size: var(--o-text-sm); color: var(--o-text-2); overflow-wrap: anywhere; }
+  .card--flush > .table-scroll { margin-top: 0; }
+}

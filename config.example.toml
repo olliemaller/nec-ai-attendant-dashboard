@@ -9,7 +9,8 @@ bind = "127.0.0.1"
 port = 8098
 # Random string of at least 32 characters used to sign session cookies. Generate one with:
 #   python -c "import secrets; print(secrets.token_urlsafe(48))"
-# If empty, a random key is used and everyone is signed out on each restart.
+# If empty, one is made once and kept in the data folder (session.key), so restarts and updates
+# don't sign anyone out; with no writable data folder everyone is signed out on each restart.
 secret_key = ""
 # Set to true when you serve the dashboard over HTTPS (for example behind a LAN reverse proxy).
 cookie_secure = false

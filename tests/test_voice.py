@@ -56,7 +56,7 @@ def test_set_up_flow(authed, mock_engine):
         and "#0 004 900 #" in page
         and "data-voice-poll" in page
     )
-    assert "enrol__code" in page and "or from a mobile, call the house and ask for voice setup" in page
+    assert "enrol__code" in page and "or call the house from your mobile before" in page
     assert authed.get("/voice/state").json()["enrolment"]["state"] == "waiting"
     # Pretend the call came in a while ago and has read every sentence.
     mock_engine.state.mock.enrolment["armed"] = time.monotonic() - 30
