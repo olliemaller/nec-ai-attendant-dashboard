@@ -5,16 +5,19 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import logging
 import secrets
 import time
 from collections import deque
 from dataclasses import dataclass
+from pathlib import Path
 
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
 from itsdangerous import BadSignature, SignatureExpired, TimestampSigner
 
 SESSION_COOKIE = "nad_session"
+log = logging.getLogger("dashboard.security")
 LOGIN_CSRF_COOKIE = "nad_login_csrf"
 
 _hasher = PasswordHasher()
@@ -53,8 +56,8 @@ class SessionManager:
 
     The cookie carries a fingerprint of the password hash, so changing the admin
     password signs every existing session out. Signing out records the session's id in a
-    small in-memory deny list until the cookie would have expired anyway, so a copy of the
-    cookie stops working too.
+    small deny list until the cookie would have expired anyway, so a copy of the cookie stops
+    working too. With ``revoked_file`` the list is kept on disk and survives a restart.
     """
 
     MAX_REVOKED = 10_000
@@ -66,10 +69,19 @@ class SessionManager:
         password_hash: str,
         clock=time.time,
         salt: str = "nad-session",
+        revoked_file: Path | None = None,
     ):
         self.max_age_s = max_age_s
         self._clock = clock
+        self._revoked_file = revoked_file
         self._revoked: dict[str, float] = {}
+        if revoked_file is not None:
+            try:
+                saved = json.loads(revoked_file.read_text(encoding="utf-8"))
+                now = clock()
+                self._revoked = {str(k): float(v) for k, v in saved.items() if float(v) > now}
+            except (OSError, ValueError, TypeError, AttributeError):
+                pass  # none saved yet, or unreadable: start empty
         # A different salt makes tokens that can't be swapped for cookies (the native app's tokens).
         self._signer = TimestampSigner(secret_key, salt=salt)
         self._login_signer = TimestampSigner(secret_key, salt="nad-login-csrf")
@@ -112,6 +124,13 @@ class SessionManager:
         if len(self._revoked) >= self.MAX_REVOKED:
             self._revoked.pop(next(iter(self._revoked)))
         self._revoked[session.sid] = session.issued_at + self.max_age_s
+        if self._revoked_file is not None:
+            try:
+                tmp = self._revoked_file.with_suffix(".tmp")
+                tmp.write_text(json.dumps(self._revoked), encoding="utf-8")
+                tmp.replace(self._revoked_file)
+            except OSError as exc:  # still revoked in memory until the next restart
+                log.warning("couldn't save signed-out sessions to %s: %s", self._revoked_file, exc)
 
     # Login-form CSRF (double submit with a signed cookie, before there is a session).
     def issue_login_token(self) -> tuple[str, str]:
