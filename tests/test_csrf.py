@@ -19,7 +19,6 @@ POSTS = [
     ("/messages/501", {"status": "done"}),
     ("/lists/allow", {"action": "add", "number": "0491570110"}),
     ("/logout", {}),
-    ("/theme", {"theme": "dark"}),
 ]
 
 

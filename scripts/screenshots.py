@@ -48,6 +48,7 @@ def main() -> int:
                 color_scheme=scheme,
                 locale="en-AU",
                 timezone_id="Australia/Melbourne",
+                reduced_motion="reduce",  # stills, not frames caught mid fade-in
             )
             page = ctx.new_page()
             page.goto(args.url + "/login")
@@ -91,6 +92,7 @@ def main() -> int:
             color_scheme="dark",
             locale="en-AU",
             timezone_id="Australia/Melbourne",
+            reduced_motion="reduce",
         )
         page = mobile.new_page()
         page.goto(args.url + "/login")

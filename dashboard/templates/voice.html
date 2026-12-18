@@ -161,7 +161,7 @@
       <details class="voice-pin">
         <summary>Last {{ p.recent_checks | length }} check{{ "" if p.recent_checks | length == 1 else "s" }}</summary>
         <div class="table-scroll">
-          <table class="table">
+          <table class="table table--checks">
             <thead><tr><th scope="col">When</th><th scope="col">Check</th><th scope="col" class="num">Score / pass mark</th><th scope="col">Result</th><th scope="col">Confirmed by</th></tr></thead>
             <tbody>
               {% for c in p.recent_checks %}

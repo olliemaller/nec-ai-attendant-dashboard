@@ -63,7 +63,7 @@
     <div class="field">
       <label for="operator_ext">If a caller asks for "someone", ring</label>
       <select id="operator_ext" name="operator_ext">
-        <option value="">Nobody in particular (take a message)</option>
+        <option value="">Nobody (take a message)</option>
         {% for ext, name in dir_items %}<option value="{{ ext }}"{% if s.operator_ext == ext %} selected{% endif %}>{{ name }} ({{ ext }})</option>{% endfor %}
       </select>
       {{ err("operator_ext") }}

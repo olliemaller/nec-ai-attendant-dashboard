@@ -136,17 +136,37 @@ def test_health(authed):
     assert "faster-whisper" in resp.text and "qwen2.5" in resp.text and "kokoro" in resp.text
 
 
-def test_theme_cookie(authed):
-    token = re.search(r'name="csrf_token" value="([^"]+)"', authed.get("/live").text).group(1)
-    authed.post("/theme", data={"csrf_token": token, "theme": "dark"})
-    assert 'data-theme="dark"' in authed.get("/live").text
-    authed.cookies.set("nad_theme", "<x>")
-    assert "data-theme" not in authed.get("/live").text.split("<head>")[0]
+def test_always_dark(authed):
+    """One dark look: no theme switch, no light/system choice, and the old /theme route is gone."""
+    page = authed.get("/live").text
+    assert '<meta name="color-scheme" content="dark">' in page
+    assert "data-theme" not in page and "/theme" not in page.replace("theme.css", "")
+    assert authed.post("/theme", data={"theme": "light"}).status_code in (404, 405)
+    css = authed.get("/static/theme.css").text
+    assert "color-scheme: dark" in css and "prefers-reduced-motion" in css
+
+
+def test_theme_contrast():
+    """Every text and status pair in theme.css meets WCAG AA, like the brand tokens do."""
+    import importlib.util
+
+    root = Path(__file__).resolve().parent.parent
+    spec = importlib.util.spec_from_file_location("cc", root / "brand" / "check_contrast.py")
+    cc = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(cc)
+    colours = cc.block((root / "dashboard" / "static" / "theme.css").read_text(), ":root {")
+    low = [
+        (fg, bg, round(cc.ratio(colours[fg], colours[bg]), 2))
+        for fg, bg, need in cc.PAIRS
+        if cc.ratio(colours[fg], colours[bg]) < need
+    ]
+    assert not low, low
 
 
 def test_static_assets(client):
     for path in (
         "/static/app.css",
+        "/static/theme.css",
         "/static/app.js",
         "/static/live.js",
         "/static/icons.svg",

@@ -712,6 +712,7 @@ def test_pages_only_load_same_origin_assets(authed, mock_engine):
 def test_stylesheet_and_scripts_reference_nothing_external(client):
     for path in (
         "/static/app.css",
+        "/static/theme.css",
         "/static/app.js",
         "/static/live.js",
         "/static/icons.svg",
