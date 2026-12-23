@@ -18,6 +18,11 @@ All notable changes to this project are documented here. The format follows
 - **Guesses sent at the same moment are limited too.** A failed sign-in was counted only after its password had
   been checked, so a burst of guesses all got through. Each one now counts before the check.
 
+### Fixed
+
+- **Mark all done** marks only the messages that were on the page. One that arrived since the page loaded stays
+  new. The Done tab, which shows no new messages, no longer has the button.
+
 ## [0.11.3] - 2026-12-13
 
 ### Security

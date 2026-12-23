@@ -48,7 +48,7 @@ How the whole system fits together is written up in
   timings on each turn, tool calls shown as chips (click for arguments and result), an audio
   player for the recording and a WAV download, a plain-text export, and one tap to call back,
   save the caller as a contact, or put them on the allow or block list.
-- **Messages**: new and done messages, one-tap call back, mark done or new, mark all done, and a
+- **Messages**: new and done messages, one-tap call back, mark done or new, mark all shown done, and a
   badge on the Messages tab (and in the browser tab's title) with the number of new messages.
 - **Contacts and lists**: names for the numbers that call, shown instead of the name a caller
   gives (which can't be trusted); add or remove allow- and block-list numbers, or edit a list

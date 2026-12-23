@@ -569,12 +569,22 @@ def test_add_from_call_page_to_block_list(authed, mock_engine):
 
 # --- Messages ----------------------------------------------------------------------------------
 def test_mark_all_done(authed, mock_engine):
-    token = page_csrf(authed, "/messages")
-    assert any(m["status"] == "new" for m in mock_engine.state.mock.messages)
-    resp = authed.post("/messages/done-all", data={"csrf_token": token}, follow_redirects=False)
+    page = authed.get("/messages").text
+    data = {
+        "csrf_token": csrf_from(page),
+        "ids": re.search(r'name="ids" value="([^"]*)"', page).group(1),
+    }
+    stored = mock_engine.state.mock.messages
+    assert any(m["status"] == "new" for m in stored)
+    late = {**stored[0], "id": mock_engine.state.mock.next_message_id(), "status": "new"}
+    stored.insert(0, late)  # taken while the page was open
+    resp = authed.post("/messages/done-all", data=data, follow_redirects=False)
     assert resp.headers["location"] == "/messages?ok=all-done"
-    assert all(m["status"] == "done" for m in mock_engine.state.mock.messages)
+    assert [m["id"] for m in stored if m["status"] == "new"] == [late["id"]]
     assert authed.post("/messages/done-all", data={}).status_code == 403
+    # The Done tab shows no new messages, so it has nothing to mark.
+    assert "Mark all done" not in authed.get("/messages?status=done").text
+    assert "Mark all done" in authed.get("/messages?status=all").text
 
 
 def test_callback_numbers_only_become_tel_links_when_dialable(authed, mock_engine):

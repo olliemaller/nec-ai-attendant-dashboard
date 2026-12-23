@@ -101,7 +101,7 @@ NOTICES = {
     "list-saved": "List updated.",
     "contact-saved": "Contacts updated.",
     "marked": "Message updated.",
-    "all-done": "All messages marked done.",
+    "all-done": "Messages marked done.",
     "answering-on": "The attendant is answering the outside line.",
     "answering-off": "The attendant has stopped answering the outside line.",
     "logged-out": "You have been signed out.",
@@ -849,9 +849,10 @@ def create_app(
 
     @app.post("/messages/done-all")
     async def messages_done_all(request: Request):
-        await require_csrf(request)
+        _session, form = await require_csrf(request)
+        shown = str(form.get("ids", "")).split(",")  # one that arrived since the page loaded stays new
         for m in model.messages(await engine.messages("new")):
-            if MESSAGE_ID_RE.match(m["id"]):
+            if m["id"] in shown and MESSAGE_ID_RE.match(m["id"]):
                 await engine.set_message_status(m["id"], "done")
         return redirect("/messages?ok=all-done")
 
