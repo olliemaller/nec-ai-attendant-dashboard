@@ -266,8 +266,8 @@ dashboard is reachable from other machines without `cookie_secure`.
   token). Restarting or updating the engine or the dashboard never signs anyone out: the cookie
   only depends on `server.secret_key` (made once and kept in the data folder when unset). Lax so a link from a notification opens the dashboard signed in; cross-site
   POSTs still carry no cookie. Signing out revokes that session on the server too, so a
-  copied cookie stops working, also after a restart when `server.data_dir` is set; the live
-  feed closes within 30 seconds. Set `cookie_secure = true` behind HTTPS ([HTTPS](#https)).
+  copied or renewed cookie stops working for good, also after a restart when `server.data_dir` is
+  set; the live feed closes within 30 seconds. Set `cookie_secure = true` behind HTTPS ([HTTPS](#https)).
 - **CSRF**: every POST needs a per-session token and a same-origin `Origin` header when the
   browser sends one. The sign-in form has its own token.
 - **Sign-in rate limit**: after `login_attempts` failures from one address within

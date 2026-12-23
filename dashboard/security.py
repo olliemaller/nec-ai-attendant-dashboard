@@ -56,8 +56,8 @@ class SessionManager:
 
     The cookie carries a fingerprint of the password hash, so changing the admin
     password signs every existing session out. Signing out records the session's id in a
-    small deny list until the cookie would have expired anyway, so a copy of the cookie stops
-    working too. With ``revoked_file`` the list is kept on disk and survives a restart.
+    small deny list, so every copy of the cookie stops working too, renewed ones included.
+    With ``revoked_file`` the list is kept on disk and survives a restart.
     """
 
     MAX_REVOKED = 10_000
@@ -78,8 +78,7 @@ class SessionManager:
         if revoked_file is not None:
             try:
                 saved = json.loads(revoked_file.read_text(encoding="utf-8"))
-                now = clock()
-                self._revoked = {str(k): float(v) for k, v in saved.items() if float(v) > now}
+                self._revoked = {str(k): float(v) for k, v in saved.items()}
             except (OSError, ValueError, TypeError, AttributeError):
                 pass  # none saved yet, or unreadable: start empty
         # A different salt makes tokens that can't be swapped for cookies (the native app's tokens).
@@ -129,13 +128,11 @@ class SessionManager:
         return Session(username=data["u"], csrf=data["c"], issued_at=ts.timestamp(), sid=sid)
 
     def revoke(self, session: Session) -> None:
-        now = self._clock()
-        for sid, until in list(self._revoked.items()):
-            if until < now:
-                del self._revoked[sid]
         if len(self._revoked) >= self.MAX_REVOKED:
             self._revoked.pop(next(iter(self._revoked)))
-        self._revoked[session.sid] = session.issued_at + self.max_age_s
+        # Never dropped by age: a renewed cookie, or a longer session_hours, would outlive the entry.
+        # The time is only for 0.11.3 and earlier, which drop entries once it has passed.
+        self._revoked[session.sid] = self._clock() + self.max_age_s
         if self._revoked_file is not None:
             try:
                 tmp = self._revoked_file.with_suffix(".tmp")

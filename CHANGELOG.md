@@ -8,6 +8,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Security
 
+- **Signed-out sessions stay signed out.** A sign-out was remembered only until the cookie it was sent with
+  would have expired. A cookie renewed from the same sign-in lasts longer, so a copy of it worked again after
+  that and could be renewed from then on. The same could happen after `session_hours` or `app_token_days` was
+  raised and the dashboard restarted. Sign-outs are now kept without an end date (the latest 10,000).
 - **Guessing from many addresses no longer locks you out.** Sign-ins were already limited per address, but
   once `login_global_attempts` was reached nobody could sign in. An address that has signed in since the
   dashboard started is now held back only by its own limit. From a new address you may still have to wait.

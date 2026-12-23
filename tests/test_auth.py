@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import subprocess
 import sys
+import time
 
 import httpx
 import pytest
@@ -249,3 +250,28 @@ def test_sign_out_survives_a_restart(tmp_path):
     assert again.load(cookie) is None
     other, _ = again.issue("admin")
     assert again.load(other) is not None
+
+
+@pytest.mark.parametrize("hours_after_restart", [12, 48])
+def test_signed_out_session_stays_out_for_a_renewed_cookie(tmp_path, monkeypatch, hours_after_restart):
+    """Sign out with the first cookie while a renewed one exists: neither may ever work again."""
+    now = [1_800_000_000.0]
+    monkeypatch.setattr(time, "time", lambda: now[0])
+
+    def manager(hours=12):
+        path = tmp_path / "revoked-sessions.json"
+        return SessionManager("k" * 40, hours * 3600, "$argon2id$x", clock=lambda: now[0], revoked_file=path)
+
+    first = manager()
+    cookie, session = first.issue("admin")
+    now[0] += 11 * 3600
+    renewed = first.renew(session)
+    first.revoke(session)
+    now[0] += 2 * 3600  # the first cookie has expired, the renewed one has not
+    other, other_session = first.issue("admin")
+    first.revoke(other_session)
+    again = manager(hours_after_restart)  # restarted, perhaps with longer sessions
+    for manager_ in (first, again):
+        for old in (cookie, renewed, other):
+            assert manager_.load(old) is None
+    assert again.load(again.issue("admin")[0]) is not None
