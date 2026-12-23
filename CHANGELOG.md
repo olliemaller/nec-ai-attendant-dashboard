@@ -12,11 +12,15 @@ All notable changes to this project are documented here. The format follows
   would have expired. A cookie renewed from the same sign-in lasts longer, so a copy of it worked again after
   that and could be renewed from then on. The same could happen after `session_hours` or `app_token_days` was
   raised and the dashboard restarted. Sign-outs are now kept without an end date (the latest 10,000).
+  Sign-outs that an earlier version has already forgotten can't be restored; changing the password ends every
+  session.
 - **Guessing from many addresses no longer locks you out.** Sign-ins were already limited per address, but
   once `login_global_attempts` was reached nobody could sign in. An address that has signed in since the
-  dashboard started is now held back only by its own limit. From a new address you may still have to wait.
+  dashboard started is now held back only by its own limit. From a new address you may still have to wait for
+  as long as the guessing goes on.
 - **Guesses sent at the same moment are limited too.** A failed sign-in was counted only after its password had
   been checked, so a burst of guesses all got through. Each one now counts before the check.
+- An app sign-in with malformed Unicode in the username or password gets 401 instead of a server error.
 
 ### Fixed
 

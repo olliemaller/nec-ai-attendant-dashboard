@@ -274,7 +274,7 @@ dashboard is reachable from other machines without `cookie_secure`.
   `login_window_s`, sign-ins from it are refused (HTTP 429) until the window passes. A second,
   overall limit slows down guessing from many addresses. It doesn't apply to an address that has
   signed in since the dashboard started, so such guessing can't lock you out there; signing in from
-  a new address may have to wait for the window to pass. Failed attempts are logged.
+  a new address may have to wait for as long as the guessing goes on. Failed attempts are logged.
 - **App tokens**: the AI attendant app signs in with the same username and password (same rate
   limit) and gets a bearer token signed like a session but with its own salt, so it can't be used
   as a cookie or the reverse. It lasts `app_token_days` (default 30); signing out revokes it and

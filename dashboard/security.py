@@ -32,13 +32,13 @@ def hash_password(password: str) -> str:
 def verify_password(password_hash: str, password: str) -> bool:
     try:
         return _hasher.verify(password_hash, password)
-    except (VerifyMismatchError, VerificationError, InvalidHashError):
+    except (VerifyMismatchError, VerificationError, InvalidHashError, UnicodeEncodeError):
         return False
 
 
 def check_login(settings, username: str, password: str) -> bool:
     """Constant-ish time check of both username and password."""
-    user_ok = hmac.compare_digest(username.encode(), settings.username.encode())
+    user_ok = hmac.compare_digest(username.encode(errors="surrogatepass"), settings.username.encode())
     pw_ok = verify_password(settings.password_hash if user_ok else _DUMMY_HASH, password)
     return user_ok and pw_ok
 
@@ -128,7 +128,7 @@ class SessionManager:
         return Session(username=data["u"], csrf=data["c"], issued_at=ts.timestamp(), sid=sid)
 
     def revoke(self, session: Session) -> None:
-        if len(self._revoked) >= self.MAX_REVOKED:
+        if session.sid not in self._revoked and len(self._revoked) >= self.MAX_REVOKED:
             self._revoked.pop(next(iter(self._revoked)))
         # Never dropped by age: a renewed cookie, or a longer session_hours, would outlive the entry.
         # The time is only for 0.11.3 and earlier, which drop entries once it has passed.

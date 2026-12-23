@@ -582,6 +582,10 @@ def test_mark_all_done(authed, mock_engine):
     assert resp.headers["location"] == "/messages?ok=all-done"
     assert [m["id"] for m in stored if m["status"] == "new"] == [late["id"]]
     assert authed.post("/messages/done-all", data={}).status_code == 403
+    # A page from before the update sends no ids: nothing is marked, and the notice says so.
+    stale = authed.post("/messages/done-all", data={"csrf_token": data["csrf_token"]})
+    assert "Nothing was marked" in stale.text and "Messages marked done." not in stale.text
+    assert late["status"] == "new"
     # The Done tab shows no new messages, so it has nothing to mark.
     assert "Mark all done" not in authed.get("/messages?status=done").text
     assert "Mark all done" in authed.get("/messages?status=all").text

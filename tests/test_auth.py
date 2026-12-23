@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import subprocess
 import sys
 import time
@@ -153,6 +154,21 @@ def test_guesses_sent_at_once_are_limited_too(client, path):
     assert (codes.count(401), codes.count(429)) == (5, 7)
 
 
+@pytest.mark.parametrize("field", ["username", "password"])
+def test_malformed_unicode_is_a_failed_sign_in(client, field):
+    body = json.dumps({"username": "admin", "password": PASSWORD, field: "\ud800"})
+    assert client.post("/api/app/sign-in", content=body).status_code == 401
+
+
+def test_signing_out_twice_keeps_the_other_sign_outs(monkeypatch):
+    monkeypatch.setattr(SessionManager, "MAX_REVOKED", 2)
+    sessions = SessionManager("k" * 40, 3600, "$argon2id$x")
+    (first, a), (_, b) = sessions.issue("admin"), sessions.issue("admin")
+    for session in (a, b, b):
+        sessions.revoke(session)
+    assert sessions.load(first) is None
+
+
 def test_signing_in_does_not_use_up_the_overall_limit():
     limiter = LoginRateLimiter(per_client=3, window_s=60, overall=2, clock=lambda: 5.0)
     for _ in range(5):
@@ -270,6 +286,7 @@ def test_signed_out_session_stays_out_for_a_renewed_cookie(tmp_path, monkeypatch
     now[0] += 2 * 3600  # the first cookie has expired, the renewed one has not
     other, other_session = first.issue("admin")
     first.revoke(other_session)
+    now[0] += 12 * 3600  # the saved times have passed as well
     again = manager(hours_after_restart)  # restarted, perhaps with longer sessions
     for manager_ in (first, again):
         for old in (cookie, renewed, other):
