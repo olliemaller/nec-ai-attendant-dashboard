@@ -41,48 +41,43 @@ def main() -> int:
     with sync_playwright() as p:
         launch = {"executable_path": args.chrome} if args.chrome else {}
         browser = p.chromium.launch(**launch)
-        for scheme in ("light", "dark"):
-            ctx = browser.new_context(
-                viewport={"width": 1280, "height": 860},
-                device_scale_factor=1,
-                color_scheme=scheme,
-                locale="en-AU",
-                timezone_id="Australia/Melbourne",
-                reduced_motion="reduce",  # stills, not frames caught mid fade-in
-            )
-            page = ctx.new_page()
-            page.goto(args.url + "/login")
-            if scheme == "light":
-                page.wait_for_timeout(900)  # let the card's entrance animation finish
-                page.screenshot(path=str(OUT / "login.png"))
-            page.fill("#username", args.username)
-            page.fill("#password", args.password)
-            page.click("button[type=submit]")
-            page.wait_for_url(re.compile(r".*/live$"))
+        ctx = browser.new_context(
+            viewport={"width": 1280, "height": 860},
+            device_scale_factor=1,
+            color_scheme="dark",
+            locale="en-AU",
+            timezone_id="Australia/Melbourne",
+            reduced_motion="reduce",  # stills, not frames caught mid fade-in
+        )
+        page = ctx.new_page()
+        page.goto(args.url + "/login")
+        page.wait_for_timeout(900)  # let the card's entrance animation finish
+        page.screenshot(path=str(OUT / "login.png"))
+        page.fill("#username", args.username)
+        page.fill("#password", args.password)
+        page.click("button[type=submit]")
+        page.wait_for_url(re.compile(r".*/live$"))
 
-            # Live: wait for a simulated call to stream a few turns.
-            try:
-                page.wait_for_selector("#live-transcript .turn--attendant ~ .turn--caller", timeout=30000)
-                page.wait_for_timeout(2500)
-            except Exception:
-                pass
-            page.screenshot(path=str(OUT / f"live-{scheme}.png"))
-            if scheme == "dark":
-                ctx.close()
-                continue
+        # Live: wait for a simulated call to stream a few turns.
+        try:
+            page.wait_for_selector("#live-transcript .turn--attendant ~ .turn--caller", timeout=30000)
+            page.wait_for_timeout(2500)
+        except Exception:
+            pass
+        page.screenshot(path=str(OUT / "live-dark.png"))
 
-            for name, path in PAGES:
-                if path is None:
-                    page.goto(args.url + "/calls?outcome=message&mode=outside")
-                    href = page.get_attribute("table a.row-link", "href")
-                    path = href or "/calls"
-                page.goto(args.url + path)
-                if path == "/health" and page.locator("text=Check for updates").count():
-                    page.click("text=Check for updates")  # the mock engine never goes online
-                    page.goto(args.url + "/health")
-                page.wait_for_load_state("networkidle")
-                page.screenshot(path=str(OUT / f"{name}.png"), full_page=name not in ("calls", "settings"))
-            ctx.close()
+        for name, path in PAGES:
+            if path is None:
+                page.goto(args.url + "/calls?outcome=message&mode=outside")
+                href = page.get_attribute("table a.row-link", "href")
+                path = href or "/calls"
+            page.goto(args.url + path)
+            if path == "/health" and page.locator("text=Check for updates").count():
+                page.click("text=Check for updates")  # the mock engine never goes online
+                page.goto(args.url + "/health")
+            page.wait_for_load_state("networkidle")
+            page.screenshot(path=str(OUT / f"{name}.png"), full_page=name not in ("calls", "settings"))
+        ctx.close()
 
         mobile = browser.new_context(
             viewport={"width": 390, "height": 844},

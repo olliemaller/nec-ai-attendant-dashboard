@@ -5,9 +5,13 @@ from __future__ import annotations
 import re
 import subprocess
 import sys
+import time
 from datetime import datetime
 from pathlib import Path
 
+from fastapi.testclient import TestClient
+
+from dashboard.mock_engine import create_mock_app
 from dashboard.mock_engine.data import TZ
 
 
@@ -98,6 +102,16 @@ def test_messages(authed, mock_engine):
     done = authed.get("/messages?status=done")
     assert "Mark as new" in done.text
     assert authed.get("/messages?status=bogus").status_code == 200
+
+
+def test_mock_messages_do_not_pile_up():
+    app = create_mock_app(sim_interval=0.001, turn_delay=0)
+    with TestClient(app):
+        deadline = time.monotonic() + 20
+        while len(app.state.mock.messages) < 110 and time.monotonic() < deadline:
+            time.sleep(0.05)
+    stored = app.state.mock.messages
+    assert len(stored) >= 110 and sum(1 for m in stored if m["status"] == "new") == 6
 
 
 def test_lists(authed):

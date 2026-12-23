@@ -402,6 +402,8 @@ def create_mock_app(
                 "status": "new",
             }
             state.messages.insert(0, msg)
+            for old in state.messages[6:]:
+                old["status"] = "done"  # someone reads them, so a long-running demo doesn't pile them up
             await state.broadcast("message", msg)
 
     async def simulator() -> None:
