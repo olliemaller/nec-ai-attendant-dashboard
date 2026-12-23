@@ -186,6 +186,28 @@
   {% endif %}
 </section>
 
+{% if st_.get("message_alerts") is string %}
+{% set saved = st_.message_alerts %}
+{% set with_phone = [] %}
+{% if st_.get("approval_notify") is mapping %}{% for name, phone in st_.approval_notify.items() if phone %}{% set _ = with_phone.append(name) %}{% endfor %}{% endif %}
+<section class="card" id="alerts" aria-labelledby="alerts-title">
+  <div class="card__head"><h2 id="alerts-title">{{ icon("inbox") }} <span>Message alerts</span></h2></div>
+  <form method="post" action="/voice/alerts" class="contact-add contact-add--one">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div class="field">
+      <label for="message_alerts">Alert when a caller leaves a message</label>
+      <select id="message_alerts" name="message_alerts" aria-describedby="alerts-help"{% if not with_phone %} disabled{% endif %}>
+        <option value="">Off</option>
+        {% for name in with_phone %}<option value="{{ name }}"{% if name | lower == saved | lower %} selected{% endif %}>{{ name }}</option>{% endfor %}
+        {% if saved and saved | lower not in with_phone | map("lower") %}<option value="{{ saved }}" selected>{{ saved }} (no phone now)</option>{% endif %}
+      </select>
+    </div>
+    <button class="button button--primary" type="submit"{% if not with_phone %} disabled{% endif %}>{{ icon("check") }} Save</button>
+  </form>
+  <p class="field__help" id="alerts-help">{% if not with_phone %}Nobody has a phone yet: add one under Phone approval first. {% endif %}Messages for someone with their own phone go to that phone; all others go to the person chosen here. The alert shows the caller's name and the start of the message.</p>
+</section>
+{% endif %}
+
 {% set st = st_ %}
 {% if "voice_threshold" in st %}
 <section class="card" id="security" aria-labelledby="security-title">

@@ -63,7 +63,8 @@ How the whole system fits together is written up in
   and their last 10 checks: score against the pass mark, result, challenge round and how the call
   was confirmed. Security settings, each with what it costs you: match level, lockout, what needs
   voice AND PIN, rounds of words, how soon an answer must start, the approval wait and whether
-  approval is required.
+  approval is required. **Message alerts** picks whose phone hears about messages for people without one
+  (with an engine that has the setting).
 - **Security log**: failed voice checks, wrong PINs, lockouts, PIN fallbacks, phone approvals
   denied or unanswered, house control from outside phones, unlocks and security-setting changes,
   live as they happen and with history; filter by kind and person, each linked to its call.
