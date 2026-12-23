@@ -57,31 +57,78 @@
     document.querySelectorAll("form[data-busy]").forEach((f) => { f.dataset.busy = ""; f.removeAttribute("aria-busy"); });
   });
 
-  // Theme toggle without a page reload (the server-side form still works without JS).
-  const toggle = document.querySelector("[data-theme-toggle]");
-  if (toggle) {
-    const order = { auto: "light", light: "dark", dark: "auto" };
-    const icons = { auto: "contrast", light: "sun", dark: "moon" };
-    const names = { auto: "match the system", light: "light", dark: "dark" };
-    toggle.addEventListener("click", async (event) => {
-      event.preventDefault();
-      const next = toggle.value;
-      if (!order[next]) return;
-      const body = new URLSearchParams({ csrf_token: csrf, theme: next });
-      try {
-        await fetch("/theme", { method: "POST", body, credentials: "same-origin", redirect: "manual" });
-      } catch (_) { /* the cookie is a nicety; ignore failures */ }
-      if (next === "auto") document.documentElement.removeAttribute("data-theme");
-      else document.documentElement.dataset.theme = next;
-      toggle.dataset.current = next;
-      toggle.value = order[next];
-      toggle.setAttribute("aria-label", `Colour theme: ${names[next]}. Switch to ${names[order[next]]}`);
-      const use = toggle.querySelector("use");
-      use.setAttribute("href", use.getAttribute("href").replace(/#.*$/, `#${icons[next]}`));
-      document.querySelectorAll('meta[name="theme-color"]').forEach((m) => {
-        const dark = next === "dark" || (next === "auto" && m.media.includes("dark"));
-        m.content = dark ? "#000000" : "#ffffff";
+  // Page changes: mark the page as leaving so the stylesheet can show a loading bar while the
+  // server asks the engine (pages are rendered there, so a slow engine means a slow page).
+  const leaving = () => {
+    document.documentElement.classList.add("is-leaving");
+    setTimeout(() => document.documentElement.classList.remove("is-leaving"), 8000);  // a download, not a page
+  };
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest("a[href]");
+    if (!a || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    if (a.target || a.hasAttribute("download") || a.origin !== location.origin || a.hash || a.getAttribute("href").startsWith("#")) return;
+    leaving();
+  });
+  document.addEventListener("submit", (e) => { if (!e.defaultPrevented) leaving(); });
+  window.addEventListener("pageshow", () => document.documentElement.classList.remove("is-leaving"));
+
+  // Recording waveform: decode the WAV once and draw it above the player. The native player
+  // stays the accessible control; the bars are a picture of the call you can click to seek.
+  const player = document.querySelector("audio.player");
+  if (player && window.AudioContext && window.fetch) {
+    const NS = "http://www.w3.org/2000/svg";
+    const BARS = 80;
+    const wave = document.createElement("div");
+    wave.className = "wave is-loading";
+    wave.setAttribute("aria-hidden", "true");
+    player.before(wave);
+    const draw = (peaks, cls) => {
+      const svg = document.createElementNS(NS, "svg");
+      svg.setAttribute("viewBox", `0 0 ${BARS * 4} 48`);
+      svg.setAttribute("preserveAspectRatio", "none");
+      svg.setAttribute("class", cls);
+      peaks.forEach((peak, i) => {
+        const h = Math.max(2, peak * 44);
+        const r = document.createElementNS(NS, "rect");
+        for (const [k, v] of Object.entries({ x: i * 4 + 0.5, y: 24 - h / 2, width: 3, height: h, rx: 1.5 })) r.setAttribute(k, v);
+        svg.appendChild(r);
       });
+      return svg;
+    };
+    const ctx = new AudioContext();
+    fetch(player.getAttribute("src"), { credentials: "same-origin" })
+      .then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.arrayBuffer(); })
+      .then((buf) => ctx.decodeAudioData(buf))
+      .then((audio) => {
+        const data = audio.getChannelData(0);
+        const step = Math.max(1, Math.floor(data.length / BARS));
+        const peaks = [];
+        for (let i = 0; i < BARS; i++) {
+          let m = 0;
+          for (let j = i * step, end = Math.min(data.length, j + step); j < end; j++) m = Math.max(m, Math.abs(data[j]));
+          peaks.push(m);
+        }
+        const top = Math.max(...peaks) || 1;
+        const scaled = peaks.map((v) => v / top);
+        wave.append(draw(scaled, "wave__all"), draw(scaled, "wave__played"));
+        wave.classList.replace("is-loading", "is-ready");
+      })
+      .catch(() => wave.remove())
+      .finally(() => ctx.close());
+    let frame = 0;
+    const sync = () => {
+      wave.style.setProperty("--p", player.duration ? String(player.currentTime / player.duration) : "0");
+      frame = player.paused ? 0 : requestAnimationFrame(sync);
+    };
+    player.addEventListener("play", () => { wave.classList.add("is-playing"); if (!frame) sync(); });
+    player.addEventListener("pause", () => wave.classList.remove("is-playing"));
+    player.addEventListener("ended", () => wave.classList.remove("is-playing"));
+    player.addEventListener("seeked", sync);
+    wave.addEventListener("click", (e) => {
+      if (!player.duration) return;
+      const box = wave.getBoundingClientRect();
+      player.currentTime = ((e.clientX - box.left) / box.width) * player.duration;
+      sync();
     });
   }
 
