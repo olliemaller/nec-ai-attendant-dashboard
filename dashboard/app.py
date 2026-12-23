@@ -101,7 +101,8 @@ NOTICES = {
     "list-saved": "List updated.",
     "contact-saved": "Contacts updated.",
     "marked": "Message updated.",
-    "all-done": "All messages marked done.",
+    "all-done": "Messages marked done.",
+    "none-marked": "Nothing was marked: that page was out of date. It is reloaded now, so please try again.",
     "answering-on": "The attendant is answering the outside line.",
     "answering-off": "The attendant has stopped answering the outside line.",
     "logged-out": "You have been signed out.",
@@ -136,7 +137,7 @@ NOTICES = {
     "home-removed": "Home removed.",
 }
 # Notices that report something that didn't work: shown in the warning colour, not as a success.
-WARN_NOTICES = {"approval-timeout", "approval-error"}
+WARN_NOTICES = {"approval-timeout", "approval-error", "none-marked"}
 EXT_RE = re.compile(r"\d{2,6}")
 KEY_RE = re.compile(r"[a-z][a-z0-9_]{0,31}")
 WORD_RE = re.compile(r"[A-Za-z][A-Za-z'-]{0,39}")
@@ -499,9 +500,9 @@ def create_app(
             return fail("The sign-in form had expired. Please try again.", 403)
         username = str(form.get("username", ""))[:256]
         password = str(form.get("password", ""))[:1024]
+        limiter.record_failure(client)  # taken back below if the password is right
         ok = await asyncio.to_thread(check_login, settings, username, password)
         if not ok:
-            limiter.record_failure(client)
             log.warning("failed sign-in for %r from %s", username[:64], client)
             return fail("Incorrect username or password.", 401)
         limiter.record_success(client)
@@ -849,9 +850,12 @@ def create_app(
 
     @app.post("/messages/done-all")
     async def messages_done_all(request: Request):
-        await require_csrf(request)
+        _session, form = await require_csrf(request)
+        if not form.get("ids"):  # a page loaded before the dashboard was updated
+            return redirect("/messages?ok=none-marked")
+        shown = str(form["ids"]).split(",")  # one that arrived since the page loaded stays new
         for m in model.messages(await engine.messages("new")):
-            if MESSAGE_ID_RE.match(m["id"]):
+            if m["id"] in shown and MESSAGE_ID_RE.match(m["id"]):
                 await engine.set_message_status(m["id"], "done")
         return redirect("/messages?ok=all-done")
 
@@ -1967,6 +1971,7 @@ def create_app(
     @app.post("/api/app/sign-in")
     async def app_sign_in(request: Request):
         client = request.client.host if request.client else "unknown"
+        body = await json_body(request)
         wait = limiter.retry_after(client)
         if wait:
             return JSONResponse(
@@ -1974,11 +1979,10 @@ def create_app(
                 status_code=429,
                 headers={"Retry-After": str(wait)},
             )
-        body = await json_body(request)
         username = str(body.get("username", ""))[:256]
         password = str(body.get("password", ""))[:1024]
+        limiter.record_failure(client)  # taken back below if the password is right
         if not await asyncio.to_thread(check_login, settings, username, password):
-            limiter.record_failure(client)
             log.warning("failed app sign-in for %r from %s", username[:64], client)
             return JSONResponse({"ok": False, "error": "Incorrect username or password."}, status_code=401)
         limiter.record_success(client)

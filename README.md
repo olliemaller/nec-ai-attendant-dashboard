@@ -48,7 +48,7 @@ How the whole system fits together is written up in
   timings on each turn, tool calls shown as chips (click for arguments and result), an audio
   player for the recording and a WAV download, a plain-text export, and one tap to call back,
   save the caller as a contact, or put them on the allow or block list.
-- **Messages**: new and done messages, one-tap call back, mark done or new, mark all done, and a
+- **Messages**: new and done messages, one-tap call back, mark done or new, mark all shown done, and a
   badge on the Messages tab (and in the browser tab's title) with the number of new messages.
 - **Contacts and lists**: names for the numbers that call, shown instead of the name a caller
   gives (which can't be trusted); add or remove allow- and block-list numbers, or edit a list
@@ -225,7 +225,7 @@ Settings come from the TOML file; the environment variables override it.
 | `auth.password_hash` | `DASHBOARD_PASSWORD_HASH` | required | argon2 hash from `python -m dashboard hash-password`. |
 | `auth.login_attempts` | | `5` | Failed sign-ins allowed per client address in the window. |
 | `auth.login_window_s` | | `900` | The rate-limit window in seconds. |
-| `auth.login_global_attempts` | | `50` | Failed sign-ins allowed across all addresses in the window. |
+| `auth.login_global_attempts` | | `50` | Failed sign-ins allowed across all addresses in the window; then only addresses that have signed in since the dashboard started may try. |
 
 `DASHBOARD_CONFIG` can point at the config file instead of `--config`.
 
@@ -266,13 +266,15 @@ dashboard is reachable from other machines without `cookie_secure`.
   token). Restarting or updating the engine or the dashboard never signs anyone out: the cookie
   only depends on `server.secret_key` (made once and kept in the data folder when unset). Lax so a link from a notification opens the dashboard signed in; cross-site
   POSTs still carry no cookie. Signing out revokes that session on the server too, so a
-  copied cookie stops working, also after a restart when `server.data_dir` is set; the live
-  feed closes within 30 seconds. Set `cookie_secure = true` behind HTTPS ([HTTPS](#https)).
+  copied or renewed cookie stops working for good, also after a restart when `server.data_dir` is
+  set; the live feed closes within 30 seconds. Set `cookie_secure = true` behind HTTPS ([HTTPS](#https)).
 - **CSRF**: every POST needs a per-session token and a same-origin `Origin` header when the
   browser sends one. The sign-in form has its own token.
 - **Sign-in rate limit**: after `login_attempts` failures from one address within
   `login_window_s`, sign-ins from it are refused (HTTP 429) until the window passes. A second,
-  overall limit slows down guessing from many addresses. Failed attempts are logged.
+  overall limit slows down guessing from many addresses. It doesn't apply to an address that has
+  signed in since the dashboard started, so such guessing can't lock you out there; signing in from
+  a new address may have to wait for as long as the guessing goes on. Failed attempts are logged.
 - **App tokens**: the AI attendant app signs in with the same username and password (same rate
   limit) and gets a bearer token signed like a session but with its own salt, so it can't be used
   as a cookie or the reverse. It lasts `app_token_days` (default 30); signing out revokes it and

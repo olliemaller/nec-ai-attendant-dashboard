@@ -32,13 +32,13 @@ def hash_password(password: str) -> str:
 def verify_password(password_hash: str, password: str) -> bool:
     try:
         return _hasher.verify(password_hash, password)
-    except (VerifyMismatchError, VerificationError, InvalidHashError):
+    except (VerifyMismatchError, VerificationError, InvalidHashError, UnicodeEncodeError):
         return False
 
 
 def check_login(settings, username: str, password: str) -> bool:
     """Constant-ish time check of both username and password."""
-    user_ok = hmac.compare_digest(username.encode(), settings.username.encode())
+    user_ok = hmac.compare_digest(username.encode(errors="surrogatepass"), settings.username.encode())
     pw_ok = verify_password(settings.password_hash if user_ok else _DUMMY_HASH, password)
     return user_ok and pw_ok
 
@@ -56,8 +56,8 @@ class SessionManager:
 
     The cookie carries a fingerprint of the password hash, so changing the admin
     password signs every existing session out. Signing out records the session's id in a
-    small deny list until the cookie would have expired anyway, so a copy of the cookie stops
-    working too. With ``revoked_file`` the list is kept on disk and survives a restart.
+    small deny list, so every copy of the cookie stops working too, renewed ones included.
+    With ``revoked_file`` the list is kept on disk and survives a restart.
     """
 
     MAX_REVOKED = 10_000
@@ -78,8 +78,7 @@ class SessionManager:
         if revoked_file is not None:
             try:
                 saved = json.loads(revoked_file.read_text(encoding="utf-8"))
-                now = clock()
-                self._revoked = {str(k): float(v) for k, v in saved.items() if float(v) > now}
+                self._revoked = {str(k): float(v) for k, v in saved.items()}
             except (OSError, ValueError, TypeError, AttributeError):
                 pass  # none saved yet, or unreadable: start empty
         # A different salt makes tokens that can't be swapped for cookies (the native app's tokens).
@@ -129,13 +128,11 @@ class SessionManager:
         return Session(username=data["u"], csrf=data["c"], issued_at=ts.timestamp(), sid=sid)
 
     def revoke(self, session: Session) -> None:
-        now = self._clock()
-        for sid, until in list(self._revoked.items()):
-            if until < now:
-                del self._revoked[sid]
-        if len(self._revoked) >= self.MAX_REVOKED:
+        if session.sid not in self._revoked and len(self._revoked) >= self.MAX_REVOKED:
             self._revoked.pop(next(iter(self._revoked)))
-        self._revoked[session.sid] = session.issued_at + self.max_age_s
+        # Never dropped by age: a renewed cookie, or a longer session_hours, would outlive the entry.
+        # The time is only for 0.11.3 and earlier, which drop entries once it has passed.
+        self._revoked[session.sid] = self._clock() + self.max_age_s
         if self._revoked_file is not None:
             try:
                 tmp = self._revoked_file.with_suffix(".tmp")
@@ -166,7 +163,11 @@ def csrf_matches(session: Session | None, submitted: str | None) -> bool:
 
 
 class LoginRateLimiter:
-    """Sliding-window limit on failed logins, per client address and overall."""
+    """Sliding-window limit on failed logins, per client address and overall.
+
+    The overall limit doesn't hold back an address that has signed in since the dashboard started, so
+    guessing from many addresses can't lock the owner out there. Such an address keeps its own limit.
+    """
 
     def __init__(self, per_client: int, window_s: int, overall: int, clock=time.monotonic):
         self.per_client = per_client
@@ -175,6 +176,7 @@ class LoginRateLimiter:
         self._clock = clock
         self._failures: dict[str, deque[float]] = {}
         self._all: deque[float] = deque()
+        self._known: set[str] = set()  # addresses that have signed in
 
     def _prune(self, q: deque[float], now: float) -> None:
         while q and now - q[0] > self.window_s:
@@ -192,11 +194,12 @@ class LoginRateLimiter:
                 waits.append(self.window_s - (now - q[0]))
             if not q:
                 self._failures.pop(client, None)
-        if len(self._all) >= self.overall:
+        if len(self._all) >= self.overall and client not in self._known:
             waits.append(self.window_s - (now - self._all[0]))
         return max(1, int(max(waits)) + 1) if waits else 0
 
     def record_failure(self, client: str) -> None:
+        """Call before checking the password, so guesses sent at once can't all pass ``retry_after``."""
         now = self._clock()
         self._failures.setdefault(client, deque()).append(now)
         self._all.append(now)
@@ -205,4 +208,7 @@ class LoginRateLimiter:
             self._failures.pop(oldest, None)
 
     def record_success(self, client: str) -> None:
-        self._failures.pop(client, None)
+        q = self._failures.pop(client, None)
+        if q and q[-1] in self._all:  # this sign-in, counted before its password was checked
+            self._all.remove(q[-1])
+        self._known.add(client)

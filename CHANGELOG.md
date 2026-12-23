@@ -4,6 +4,29 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Security
+
+- **Signed-out sessions stay signed out.** A sign-out was remembered only until the cookie it was sent with
+  would have expired. A cookie renewed from the same sign-in lasts longer, so a copy of it worked again after
+  that and could be renewed from then on. The same could happen after `session_hours` or `app_token_days` was
+  raised and the dashboard restarted. Sign-outs are now kept without an end date (the latest 10,000).
+  Sign-outs that an earlier version has already forgotten can't be restored; changing the password ends every
+  session.
+- **Guessing from many addresses no longer locks you out.** Sign-ins were already limited per address, but
+  once `login_global_attempts` was reached nobody could sign in. An address that has signed in since the
+  dashboard started is now held back only by its own limit. From a new address you may still have to wait for
+  as long as the guessing goes on.
+- **Guesses sent at the same moment are limited too.** A failed sign-in was counted only after its password had
+  been checked, so a burst of guesses all got through. Each one now counts before the check.
+- An app sign-in with malformed Unicode in the username or password gets 401 instead of a server error.
+
+### Fixed
+
+- **Mark all done** marks only the messages that were on the page. One that arrived since the page loaded stays
+  new. The Done tab, which shows no new messages, no longer has the button.
+
 ## [0.11.3] - 2026-12-13
 
 ### Security

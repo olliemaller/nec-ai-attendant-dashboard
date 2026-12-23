@@ -7,9 +7,11 @@
     <h1>Messages</h1>
     <p class="muted">Messages the attendant took for the household.</p>
   </div>
-  {% if counts.new %}
-  <form method="post" action="/messages/done-all" data-confirm="Mark all {{ counts.new }} new message{{ '' if counts.new == 1 else 's' }} as done?">
+  {% set new_ids = messages | selectattr("status", "equalto", "new") | map(attribute="id") | list %}
+  {% if new_ids %}
+  <form method="post" action="/messages/done-all" data-confirm="Mark all {{ new_ids | length }} new message{{ '' if new_ids | length == 1 else 's' }} as done?">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="ids" value="{{ new_ids | join(',') }}">
     <button class="button button--small" type="submit">{{ icon("check") }} Mark all done</button>
   </form>
   {% endif %}
