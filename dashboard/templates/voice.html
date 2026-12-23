@@ -196,13 +196,13 @@
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <div class="field">
       <label for="message_alerts">Alert when a caller leaves a message</label>
-      <select id="message_alerts" name="message_alerts" aria-describedby="alerts-help"{% if not with_phone %} disabled{% endif %}>
+      <select id="message_alerts" name="message_alerts" aria-describedby="alerts-help"{% if not with_phone and not saved %} disabled{% endif %}>
         <option value="">Off</option>
         {% for name in with_phone %}<option value="{{ name }}"{% if name | lower == saved | lower %} selected{% endif %}>{{ name }}</option>{% endfor %}
         {% if saved and saved | lower not in with_phone | map("lower") %}<option value="{{ saved }}" selected>{{ saved }} (no phone now)</option>{% endif %}
       </select>
     </div>
-    <button class="button button--primary" type="submit"{% if not with_phone %} disabled{% endif %}>{{ icon("check") }} Save</button>
+    <button class="button button--primary" type="submit"{% if not with_phone and not saved %} disabled{% endif %}>{{ icon("check") }} Save</button>
   </form>
   <p class="field__help" id="alerts-help">{% if not with_phone %}Nobody has a phone yet: add one under Phone approval first. {% endif %}Messages for someone with their own phone go to that phone; all others go to the person chosen here. The alert shows the caller's name and the start of the message.</p>
 </section>

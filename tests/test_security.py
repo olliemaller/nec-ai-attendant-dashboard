@@ -101,9 +101,13 @@ def test_message_alerts_when_the_saved_person_has_no_phone(authed, mock_engine):
     assert card.count(" selected") == 1 and " disabled" not in card
     s["approval_notify"] = {}
     card = alerts_card(authed)
+    assert "Sam (no phone now)" in card and " disabled" not in card  # it can still be turned off
+    assert (
+        post(authed, "/voice/alerts").status_code == 303 and s["message_alerts"] == "Sam"
+    )  # no field isn't Off
+    assert post(authed, "/voice/alerts", message_alerts="").status_code == 303 and s["message_alerts"] == ""
+    card = alerts_card(authed)
     assert card.count(" disabled") == 2 and "add one under Phone approval first" in card
-    assert "Sam (no phone now)" in card
-    assert post(authed, "/voice/alerts").status_code == 303 and s["message_alerts"] == "Sam"
 
 
 def test_message_alerts_hidden_without_the_setting(authed, mock_engine):
