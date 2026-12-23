@@ -64,6 +64,8 @@ SETTINGS_KEYS = {
     "approval_notify": "approval",
     "approval_required": bool,
     "approval_timeout": int,
+    # newer engines: whose phone gets an alert for messages left ("" is off)
+    "message_alerts": "phone_person",
 }
 SECURITY_SETTINGS = (
     "voice_two_factor",
@@ -185,6 +187,7 @@ class MockState:
             "approval_notify": {"Alex": "mobile_app_alexs_phone"},
             "approval_required": False,
             "approval_timeout": 45,
+            "message_alerts": "",
         }
         # Fictional phones Home Assistant knows (notify.mobile_app_*).
         self.phones = ["mobile_app_alexs_phone", "mobile_app_sams_phone"]
@@ -402,6 +405,8 @@ def create_mock_app(
                 "status": "new",
             }
             state.messages.insert(0, msg)
+            for old in state.messages[6:]:
+                old["status"] = "done"  # someone reads them, so a long-running demo doesn't pile them up
             await state.broadcast("message", msg)
 
     async def simulator() -> None:
@@ -576,6 +581,10 @@ def create_mock_app(
                 if any(p not in state.voice_people for p in value):
                     raise HTTPException(400, "approval_notify: someone isn't a person in the directory")
                 value = {p: v.removeprefix("notify.") for p, v in value.items()}
+            elif kind == "phone_person":
+                phones = {**state.settings, **body}["approval_notify"]
+                if value != "" and value not in phones:
+                    raise HTTPException(400, f"{key} must be someone with a phone in approval_notify")
             elif kind == "homes":
                 if not isinstance(value, list) or not all(
                     isinstance(h, dict) and re.fullmatch(r"[a-z][a-z0-9_]{0,31}", str(h.get("key", "")))

@@ -6,6 +6,18 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-23
+
+### Added
+
+- **Message alerts** (Voice ID page): choose whose phone gets an alert when a caller leaves a message. Messages for
+  someone with their own phone go to that phone. Shown once the engine has the `message_alerts` setting.
+
+### Changed
+
+- The recording waveform loads when you first press play, not when the call page opens, and decodes in less
+  memory. Recordings over 10 MB (about 11 minutes) show a plain line instead; you can click it to jump too.
+
 ## [0.12.0] - 2026-12-23
 
 ### Changed

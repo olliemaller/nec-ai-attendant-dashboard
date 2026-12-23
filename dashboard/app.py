@@ -1531,6 +1531,21 @@ def create_app(
         log.info("voice ID: approval phone %s for %s", "set" if service else "removed", person)
         return redirect(with_notice("/voice", "approval-saved"))
 
+    @app.post("/voice/alerts")
+    async def voice_alerts(request: Request):
+        """Whose phone gets an alert for messages that aren't for someone with their own; "" is off."""
+        session, form = await require_csrf(request)
+        ctx = await voice_page_ctx()
+        if "message_alerts" not in form:  # a disabled select sends nothing: that isn't Off
+            return redirect("/voice#alerts")
+        person = str(form["message_alerts"])
+        error = await save_settings(
+            {"message_alerts": person} if person != ctx["s"].get("message_alerts") else {}
+        )
+        if error:
+            return render(request, "voice.html", session, status_code=400, errors={"_": error}, **ctx)
+        return redirect("/voice?ok=saved#alerts")
+
     @app.post("/voice/approval-test")
     async def voice_approval_test(request: Request):
         """A harmless approval request to the person's phone, through the engine's real approval path."""

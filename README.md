@@ -30,7 +30,7 @@ How the whole system fits together is written up in
 > its port to the internet. If you need it away from home, use a VPN (WireGuard, Tailscale) to
 > reach your LAN instead.
 
-![Live call view](docs/screenshots/live-light.png)
+![Live call view](docs/screenshots/live-dark.png)
 
 ## Features
 
@@ -63,7 +63,8 @@ How the whole system fits together is written up in
   and their last 10 checks: score against the pass mark, result, challenge round and how the call
   was confirmed. Security settings, each with what it costs you: match level, lockout, what needs
   voice AND PIN, rounds of words, how soon an answer must start, the approval wait and whether
-  approval is required.
+  approval is required. **Message alerts** picks whose phone hears about messages for people without one
+  (with an engine that has the setting).
 - **Security log**: failed voice checks, wrong PINs, lockouts, PIN fallbacks, phone approvals
   denied or unanswered, house control from outside phones, unlocks and security-setting changes,
   live as they happen and with history; filter by kind and person, each linked to its call.
@@ -78,7 +79,7 @@ How the whole system fits together is written up in
   models in use, their timings, recordings disk space (when the engine reports it) and a **Check for
   updates** button that offers to install a newer engine or dashboard.
 
-Dashboard 0.11 is made for engine 0.12.1 or later. With an older engine, the Security log, phone
+Dashboard 0.12 is made for engine 0.12.1 or later. With an older engine, the Security log, phone
 approval, Unlock and each person's last checks show a short "update the engine" note instead.
 - Always dark, with motion that holds still when you ask for reduced motion, a thumb-friendly
   tab bar on phones, keyboard and screen-reader friendly.
@@ -102,7 +103,7 @@ automatically, on page load or on a timer. Release-note links open only when you
 | ![Calls](docs/screenshots/calls.png) | ![Call detail](docs/screenshots/call-detail.png) |
 | ![Messages](docs/screenshots/messages.png) | ![Stats](docs/screenshots/stats.png) |
 | ![Settings](docs/screenshots/settings.png) | ![Lists](docs/screenshots/lists.png) |
-| ![Live, dark theme](docs/screenshots/live-dark.png) | ![Health](docs/screenshots/health.png) |
+| ![Health](docs/screenshots/health.png) | |
 
 <p>
   <img src="docs/screenshots/mobile-messages.png" alt="Messages on a phone" width="260">

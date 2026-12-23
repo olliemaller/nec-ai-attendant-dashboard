@@ -71,6 +71,51 @@ def test_approval_phone_picker(authed, mock_engine):
     assert resp.status_code == 303 and state.settings["approval_notify"] == {"Sam": "mobile_app_sams_phone"}
 
 
+def alerts_card(client):
+    return client.get("/voice").text.split('id="alerts"')[1].split("</section>")[0]
+
+
+def test_message_alerts(authed, mock_engine):
+    s = mock_engine.state.mock.settings
+    card = alerts_card(authed)
+    assert '<option value="">Off</option>' in card and '<option value="Alex">Alex</option>' in card
+    assert "Sam" not in card and " selected" not in card and " disabled" not in card  # Sam has no phone
+    resp = post(authed, "/voice/alerts", message_alerts="Alex")
+    assert resp.status_code == 303 and resp.headers["location"] == "/voice?ok=saved#alerts"
+    assert s["message_alerts"] == "Alex" and '<option value="Alex" selected>' in alerts_card(authed)
+    assert post(authed, "/voice/alerts", message_alerts="").status_code == 303 and s["message_alerts"] == ""
+    assert authed.post("/voice/alerts", data={"message_alerts": "Alex"}).status_code == 403
+
+
+def test_message_alerts_shows_the_engines_refusal(authed, mock_engine):
+    resp = post(authed, "/voice/alerts", message_alerts="Sam")
+    assert resp.status_code == 400 and "must be someone with a phone in approval_notify" in resp.text
+    assert mock_engine.state.mock.settings["message_alerts"] == ""
+
+
+def test_message_alerts_when_the_saved_person_has_no_phone(authed, mock_engine):
+    s = mock_engine.state.mock.settings
+    s["message_alerts"] = "Sam"
+    card = alerts_card(authed)
+    assert '<option value="Sam" selected>Sam (no phone now)</option>' in card
+    assert card.count(" selected") == 1 and " disabled" not in card
+    s["approval_notify"] = {}
+    card = alerts_card(authed)
+    assert "Sam (no phone now)" in card and " disabled" not in card  # it can still be turned off
+    assert (
+        post(authed, "/voice/alerts").status_code == 303 and s["message_alerts"] == "Sam"
+    )  # no field isn't Off
+    assert post(authed, "/voice/alerts", message_alerts="").status_code == 303 and s["message_alerts"] == ""
+    card = alerts_card(authed)
+    assert card.count(" disabled") == 2 and "add one under Phone approval first" in card
+
+
+def test_message_alerts_hidden_without_the_setting(authed, mock_engine):
+    del mock_engine.state.mock.settings["message_alerts"]
+    page = authed.get("/voice").text
+    assert 'action="/voice/approval"' in page and "message_alerts" not in page and 'id="alerts"' not in page
+
+
 @pytest.mark.parametrize(
     "result, notice",
     [
@@ -172,6 +217,7 @@ def old_engine():
         "approval_notify",
         "approval_required",
         "approval_timeout",
+        "message_alerts",
     ):
         del state.settings[key]
     real = next(r for r in engine.router.routes if getattr(r, "path", "") == "/api/v1/voice")
