@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-23
+
 ### Added
 
 - **Message alerts** (Voice ID page): choose whose phone gets an alert when a caller leaves a message. Messages for
