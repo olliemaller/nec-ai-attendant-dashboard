@@ -120,6 +120,8 @@ def test_recording_range_and_download(authed, mock_engine):
     assert part.status_code == 206
     assert part.content == full[:100]
     assert part.headers["content-range"] == f"bytes 0-99/{len(full)}"
+    first = authed.get(f"/calls/{call_id}/recording", headers={"Range": "bytes=0-0"})
+    assert first.headers["content-range"] == f"bytes 0-0/{len(full)}"  # how the waveform learns the size
     tail = authed.get(f"/calls/{call_id}/recording", headers={"Range": "bytes=-10"})
     assert tail.content == full[-10:]
     bad = authed.get(f"/calls/{call_id}/recording", headers={"Range": f"bytes={len(full) + 5}-"})

@@ -72,14 +72,16 @@
   document.addEventListener("submit", (e) => { if (!e.defaultPrevented) leaving(); });
   window.addEventListener("pageshow", () => document.documentElement.classList.remove("is-leaving"));
 
-  // Recording waveform: decode the WAV once and draw it above the player. The native player
-  // stays the accessible control; the bars are a picture of the call you can click to seek.
+  // Recording waveform: decode the WAV on first play and draw it above the player. The native player
+  // stays the accessible control; the bars are a picture of the call you can click to seek. Until they
+  // are drawn, or if they can't be, a plain line holds their place and works the same way.
   const player = document.querySelector("audio.player");
-  if (player && window.AudioContext && window.fetch) {
+  if (player && window.OfflineAudioContext && window.fetch) {
     const NS = "http://www.w3.org/2000/svg";
     const BARS = 80;
+    const MAX_BYTES = 10 * 1024 * 1024;  // about 11 minutes of 8 kHz mono; longer calls keep the line
     const wave = document.createElement("div");
-    wave.className = "wave is-loading";
+    wave.className = "wave";
     wave.setAttribute("aria-hidden", "true");
     player.before(wave);
     const draw = (peaks, cls) => {
@@ -95,12 +97,19 @@
       });
       return svg;
     };
-    const ctx = new AudioContext();
-    fetch(player.getAttribute("src"), { credentials: "same-origin" })
-      .then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.arrayBuffer(); })
-      .then((buf) => ctx.decodeAudioData(buf))
-      .then((audio) => {
-        const data = audio.getChannelData(0);
+    const get = (headers) => fetch(player.getAttribute("src"), { credentials: "same-origin", headers })
+      .then((r) => { if (!r.ok) throw new Error(String(r.status)); return r; });
+    const load = async () => {
+      wave.classList.add("is-loading");
+      try {
+        // Ask for one byte: the answer's Content-Range ends with the size of the whole file.
+        const probe = await get({ Range: "bytes=0-0" });
+        await probe.body.cancel();
+        const size = Number((probe.headers.get("content-range") || "").split("/")[1]);
+        if (!(size <= MAX_BYTES)) return;
+        const buf = await (await get()).arrayBuffer();
+        // Decoded at 8 kHz, not the device's 48: a sixth of the memory, and plenty for 80 bars.
+        const data = (await new OfflineAudioContext(1, 1, 8000).decodeAudioData(buf)).getChannelData(0);
         const step = Math.max(1, Math.floor(data.length / BARS));
         const peaks = [];
         for (let i = 0; i < BARS; i++) {
@@ -111,10 +120,14 @@
         const top = Math.max(...peaks) || 1;
         const scaled = peaks.map((v) => v / top);
         wave.append(draw(scaled, "wave__all"), draw(scaled, "wave__played"));
-        wave.classList.replace("is-loading", "is-ready");
-      })
-      .catch(() => wave.remove())
-      .finally(() => ctx.close());
+        wave.classList.add("is-ready");
+      } catch (_) {
+        // No picture; the player works without it.
+      } finally {
+        wave.classList.remove("is-loading");
+      }
+    };
+    player.addEventListener("play", load, { once: true });
     let frame = 0;
     const sync = () => {
       wave.style.setProperty("--p", player.duration ? String(player.currentTime / player.duration) : "0");

@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The recording waveform loads when you first press play, not when the call page opens, and decodes in less
+  memory. Recordings over 10 MB (about 11 minutes) show a plain line instead; you can click it to jump too.
+
 ## [0.12.0] - 2026-12-23
 
 ### Changed
