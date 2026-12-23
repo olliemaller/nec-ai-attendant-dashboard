@@ -6,6 +6,17 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-23
+
+### Changed
+
+- **Always dark, with motion.** The light theme, its switch and `/theme` are gone. Pages slide, new live rows
+  slide in and tiles tick over. The device's reduced-motion setting turns the motion off.
+
+### Added
+
+- A waveform above the recording player: click it to jump to that point.
+
 ### Security
 
 - **Signed-out sessions stay signed out.** A sign-out was remembered only until the cookie it was sent with

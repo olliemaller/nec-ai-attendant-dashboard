@@ -1,3 +1,3 @@
 """LAN web dashboard for the NEC AI phone attendant engine."""
 
-__version__ = "0.11.3"
+__version__ = "0.12.0"
