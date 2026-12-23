@@ -499,9 +499,9 @@ def create_app(
             return fail("The sign-in form had expired. Please try again.", 403)
         username = str(form.get("username", ""))[:256]
         password = str(form.get("password", ""))[:1024]
+        limiter.record_failure(client)  # taken back below if the password is right
         ok = await asyncio.to_thread(check_login, settings, username, password)
         if not ok:
-            limiter.record_failure(client)
             log.warning("failed sign-in for %r from %s", username[:64], client)
             return fail("Incorrect username or password.", 401)
         limiter.record_success(client)
@@ -1967,6 +1967,7 @@ def create_app(
     @app.post("/api/app/sign-in")
     async def app_sign_in(request: Request):
         client = request.client.host if request.client else "unknown"
+        body = await json_body(request)
         wait = limiter.retry_after(client)
         if wait:
             return JSONResponse(
@@ -1974,11 +1975,10 @@ def create_app(
                 status_code=429,
                 headers={"Retry-After": str(wait)},
             )
-        body = await json_body(request)
         username = str(body.get("username", ""))[:256]
         password = str(body.get("password", ""))[:1024]
+        limiter.record_failure(client)  # taken back below if the password is right
         if not await asyncio.to_thread(check_login, settings, username, password):
-            limiter.record_failure(client)
             log.warning("failed app sign-in for %r from %s", username[:64], client)
             return JSONResponse({"ok": False, "error": "Incorrect username or password."}, status_code=401)
         limiter.record_success(client)

@@ -4,6 +4,16 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Security
+
+- **Guessing from many addresses no longer locks you out.** Sign-ins were already limited per address, but
+  once `login_global_attempts` was reached nobody could sign in. An address that has signed in since the
+  dashboard started is now held back only by its own limit. From a new address you may still have to wait.
+- **Guesses sent at the same moment are limited too.** A failed sign-in was counted only after its password had
+  been checked, so a burst of guesses all got through. Each one now counts before the check.
+
 ## [0.11.3] - 2026-12-13
 
 ### Security

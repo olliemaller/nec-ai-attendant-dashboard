@@ -34,7 +34,8 @@ username = "admin"
 # argon2 hash of the admin password. Create one with:
 #   python -m dashboard hash-password
 password_hash = ""
-# Failed sign-ins allowed per client address within the window, and across all clients.
+# Failed sign-ins allowed per client address within the window, and across all clients (an address
+# that has signed in since the dashboard started is not held back by the second).
 login_attempts = 5
 login_window_s = 900
 login_global_attempts = 50

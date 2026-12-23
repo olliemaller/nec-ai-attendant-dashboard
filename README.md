@@ -225,7 +225,7 @@ Settings come from the TOML file; the environment variables override it.
 | `auth.password_hash` | `DASHBOARD_PASSWORD_HASH` | required | argon2 hash from `python -m dashboard hash-password`. |
 | `auth.login_attempts` | | `5` | Failed sign-ins allowed per client address in the window. |
 | `auth.login_window_s` | | `900` | The rate-limit window in seconds. |
-| `auth.login_global_attempts` | | `50` | Failed sign-ins allowed across all addresses in the window. |
+| `auth.login_global_attempts` | | `50` | Failed sign-ins allowed across all addresses in the window; then only addresses that have signed in since the dashboard started may try. |
 
 `DASHBOARD_CONFIG` can point at the config file instead of `--config`.
 
@@ -272,7 +272,9 @@ dashboard is reachable from other machines without `cookie_secure`.
   browser sends one. The sign-in form has its own token.
 - **Sign-in rate limit**: after `login_attempts` failures from one address within
   `login_window_s`, sign-ins from it are refused (HTTP 429) until the window passes. A second,
-  overall limit slows down guessing from many addresses. Failed attempts are logged.
+  overall limit slows down guessing from many addresses. It doesn't apply to an address that has
+  signed in since the dashboard started, so such guessing can't lock you out there; signing in from
+  a new address may have to wait for the window to pass. Failed attempts are logged.
 - **App tokens**: the AI attendant app signs in with the same username and password (same rate
   limit) and gets a bearer token signed like a session but with its own salt, so it can't be used
   as a cookie or the reverse. It lasts `app_token_days` (default 30); signing out revokes it and

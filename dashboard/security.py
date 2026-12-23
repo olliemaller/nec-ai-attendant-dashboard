@@ -166,7 +166,11 @@ def csrf_matches(session: Session | None, submitted: str | None) -> bool:
 
 
 class LoginRateLimiter:
-    """Sliding-window limit on failed logins, per client address and overall."""
+    """Sliding-window limit on failed logins, per client address and overall.
+
+    The overall limit doesn't hold back an address that has signed in since the dashboard started, so
+    guessing from many addresses can't lock the owner out there. Such an address keeps its own limit.
+    """
 
     def __init__(self, per_client: int, window_s: int, overall: int, clock=time.monotonic):
         self.per_client = per_client
@@ -175,6 +179,7 @@ class LoginRateLimiter:
         self._clock = clock
         self._failures: dict[str, deque[float]] = {}
         self._all: deque[float] = deque()
+        self._known: set[str] = set()  # addresses that have signed in
 
     def _prune(self, q: deque[float], now: float) -> None:
         while q and now - q[0] > self.window_s:
@@ -192,11 +197,12 @@ class LoginRateLimiter:
                 waits.append(self.window_s - (now - q[0]))
             if not q:
                 self._failures.pop(client, None)
-        if len(self._all) >= self.overall:
+        if len(self._all) >= self.overall and client not in self._known:
             waits.append(self.window_s - (now - self._all[0]))
         return max(1, int(max(waits)) + 1) if waits else 0
 
     def record_failure(self, client: str) -> None:
+        """Call before checking the password, so guesses sent at once can't all pass ``retry_after``."""
         now = self._clock()
         self._failures.setdefault(client, deque()).append(now)
         self._all.append(now)
@@ -205,4 +211,7 @@ class LoginRateLimiter:
             self._failures.pop(oldest, None)
 
     def record_success(self, client: str) -> None:
-        self._failures.pop(client, None)
+        q = self._failures.pop(client, None)
+        if q and q[-1] in self._all:  # this sign-in, counted before its password was checked
+            self._all.remove(q[-1])
+        self._known.add(client)
