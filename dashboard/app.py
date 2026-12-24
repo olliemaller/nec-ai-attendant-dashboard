@@ -2216,7 +2216,8 @@ def parse_settings_form(form: dict[str, Any], current: dict[str, Any] | None = N
             return
         changes[key] = value
 
-    if known is not None and "away" in known:
+    # An unticked box sends nothing, and neither does a page from before the update: the marker tells them apart.
+    if known is not None and "away" in known and "away_shown" in form:
         changes["away"] = _as_bool(form, "away")
     number("barge_rms", int, 0, 32767, "Barge-in level")
     number("barge_echo_factor", float, 0.0, 10.0, "Echo factor")
@@ -2258,15 +2259,4 @@ def parse_settings_form(form: dict[str, Any], current: dict[str, Any] | None = N
                 errors[key] = f"{label} must be a time such as 22:00, or empty."
             else:
                 changes[key] = raw
-    # An empty weekend time is the weekday one.
-    weekend_start = changes.get("after_hours_weekend_start") or changes.get("after_hours_start")
-    weekend_end = changes.get("after_hours_weekend_end") or changes.get("after_hours_end")
-    if (
-        changes.get("after_hours_enabled")
-        and (changes.get("after_hours_weekend_start") or changes.get("after_hours_weekend_end"))
-        and weekend_start == weekend_end
-    ):
-        errors.setdefault(
-            "after_hours_weekend_end", "At weekends the end time must differ from the start time."
-        )
     return changes, errors

@@ -11,9 +11,10 @@ All notable changes to this project are documented here. The format follows
 ### Added
 
 - **We're away** (Settings): outside callers can only leave a message, all day, until you turn it off.
-- **Weekend quiet hours** (Settings): their own start and end time. Left empty, weekends keep the weekday times.
-- **Daily summary of blocked callers** (Settings): the time for one alert listing who was turned away that day.
-  It goes to the person chosen for message alerts.
+- **Weekend quiet hours** (Settings): their own start and end time. Left empty, weekends keep the weekday times;
+  the same time in both means no quiet hours at weekends.
+- **Daily summary of blocked callers** (Settings): the time for one alert listing the calls refused since the last
+  one. It goes to the person chosen for message alerts.
 
 Each appears once the engine has the setting (0.17.0).
 

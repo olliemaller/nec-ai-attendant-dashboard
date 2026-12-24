@@ -260,26 +260,27 @@ def test_away_weekend_hours_and_blocked_summary(authed, mock_engine):
         keys = ("away", "after_hours_weekend_start", "after_hours_weekend_end", "blocked_summary")
         return tuple(settings[k] for k in keys)
 
-    # A page from before the update doesn't have the fields: that isn't "clear them".
+    # A page from before the update doesn't have the fields: that isn't "clear them", or "we're back".
+    settings["away"] = True
     assert post().status_code == 303
-    assert saved() == (False, "23:00", "09:00", "")
+    assert saved() == (True, "23:00", "09:00", "")
     times = {
         "after_hours_weekend_start": "23:30",
         "after_hours_weekend_end": "08:30",
         "blocked_summary": "18:00",
     }
-    assert post(away="on", **times).status_code == 303
+    assert post(away_shown="1", away="on", **times).status_code == 303
     assert saved() == (True, "23:30", "08:30", "18:00")
     empty = dict.fromkeys(times, "")
-    assert post(**empty).status_code == 303
+    assert post(away_shown="1", **empty).status_code == 303
     assert saved() == (False, "", "", "")
     bad = post(**{**times, "after_hours_weekend_end": "9am", "blocked_summary": "25:00"})
     assert bad.status_code == 400 and 'id="after_hours_weekend_end-error"' in bad.text
     assert 'id="blocked_summary-error"' in bad.text
-    # An empty weekend time means the weekday one, so this window is empty at weekends.
-    same = post(**{**empty, "after_hours_weekend_start": "07:00"})
-    assert same.status_code == 400 and "At weekends the end time must differ" in same.text
     assert saved() == (False, "", "", "")
+    # The engine takes the same time in both as no quiet hours at weekends.
+    assert post(after_hours_weekend_start="00:00", after_hours_weekend_end="00:00").status_code == 303
+    assert saved() == (False, "00:00", "00:00", "")
     settings["message_alerts"] = "Alex"
     assert "nobody is chosen for message alerts" not in authed.get("/settings").text
 

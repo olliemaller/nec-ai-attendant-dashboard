@@ -32,6 +32,7 @@ aria-describedby="{{ help_id }}{% if errors.get(key) %} {{ key }}-error{% endif 
 
     {% if "away" in s %}
     <div class="settings__sub">
+      <input type="hidden" name="away_shown" value="1">
       <div class="switch-row">
         <div>
           <label for="away" class="switch-row__label">We're away: take messages only, all day</label>
@@ -79,7 +80,8 @@ aria-describedby="{{ help_id }}{% if errors.get(key) %} {{ key }}-error{% endif 
           {{ err("after_hours_weekend_end") }}
         </div>
       </div>
-      <p class="field__help" id="weekend-help" data-depends-on="after_hours_enabled">Leave these empty to use the same hours every day.</p>
+      <p class="field__help" id="weekend-help" data-depends-on="after_hours_enabled">Leave these empty to use the same hours every day; the same time in both means no quiet hours at weekends.
+        Friday night ends at the weekend time, Sunday night at the weekday time.</p>
       {% endif %}
     </div>
     {% endif %}
@@ -119,7 +121,7 @@ aria-describedby="{{ help_id }}{% if errors.get(key) %} {{ key }}-error{% endif 
     <div class="field">
       <label for="blocked_summary">Send a daily summary at</label>
       <input id="blocked_summary" name="blocked_summary" type="time" step="60" value="{{ s.blocked_summary or '' }}" {{ described("blocked_summary", "summary-help") }}>
-      <p class="field__help" id="summary-help">One alert on your phone listing who was turned away that day. Nothing is sent if there was nobody. Leave empty for no summary.{% if not s.message_alerts %}
+      <p class="field__help" id="summary-help">One alert listing the calls that were refused since the last one, to the person chosen for message alerts. Nothing is sent if there were none. Leave empty for no summary.{% if not s.message_alerts %}
         It can't be sent yet: nobody is chosen for message alerts on the <a href="/voice#alerts">Voice ID page</a>.{% endif %}</p>
       {{ err("blocked_summary") }}
     </div>
