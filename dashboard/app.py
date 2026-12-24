@@ -2216,6 +2216,8 @@ def parse_settings_form(form: dict[str, Any], current: dict[str, Any] | None = N
             return
         changes[key] = value
 
+    if known is not None and "away" in known:
+        changes["away"] = _as_bool(form, "away")
     number("barge_rms", int, 0, 32767, "Barge-in level")
     number("barge_echo_factor", float, 0.0, 10.0, "Echo factor")
     number("max_call_seconds", int, 30, 3600, "Maximum call length")
@@ -2244,4 +2246,27 @@ def parse_settings_form(form: dict[str, Any], current: dict[str, Any] | None = N
         and changes.get("after_hours_enabled")
     ):
         errors["after_hours_end"] = "The end time must differ from the start time."
+    for key, label in (
+        ("after_hours_weekend_start", "The weekend start"),
+        ("after_hours_weekend_end", "The weekend end"),
+        ("blocked_summary", "The summary time"),
+    ):
+        # A page from before the update has no such field: that isn't "clear it".
+        if known is not None and key in known and key in form:
+            raw = str(form[key]).strip()[:5]
+            if raw and not TIME_RE.fullmatch(raw):
+                errors[key] = f"{label} must be a time such as 22:00, or empty."
+            else:
+                changes[key] = raw
+    # An empty weekend time is the weekday one.
+    weekend_start = changes.get("after_hours_weekend_start") or changes.get("after_hours_start")
+    weekend_end = changes.get("after_hours_weekend_end") or changes.get("after_hours_end")
+    if (
+        changes.get("after_hours_enabled")
+        and (changes.get("after_hours_weekend_start") or changes.get("after_hours_weekend_end"))
+        and weekend_start == weekend_end
+    ):
+        errors.setdefault(
+            "after_hours_weekend_end", "At weekends the end time must differ from the start time."
+        )
     return changes, errors

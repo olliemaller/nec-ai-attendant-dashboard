@@ -32,6 +32,11 @@ SETTINGS_KEYS = {
     "after_hours_enabled": bool,
     "after_hours_start": "time",
     "after_hours_end": "time",
+    # engine 0.17+: "" is the same as on weekdays, or no summary
+    "after_hours_weekend_start": "time0",
+    "after_hours_weekend_end": "time0",
+    "away": bool,
+    "blocked_summary": "time0",
     # newer engines (0.3+): editable from the dashboard
     "household": "text",
     "home_name": "text0",
@@ -141,6 +146,10 @@ class MockState:
             "after_hours_enabled": True,
             "after_hours_start": "22:00",
             "after_hours_end": "07:00",
+            "after_hours_weekend_start": "23:00",
+            "after_hours_weekend_end": "09:00",
+            "away": False,
+            "blocked_summary": "",
             "household": "the Example household",
             "home_name": "Home",
             "directory": {
@@ -550,8 +559,10 @@ def create_mock_app(
             if kind == "voice":
                 if not isinstance(value, str) or not re.fullmatch(r"[a-z]{2}_[a-z0-9]{1,20}", value):
                     raise HTTPException(400, f"{key} must be a voice name such as af_heart")
-            elif kind == "time":
-                if not isinstance(value, str) or not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", value):
+            elif kind in ("time", "time0"):
+                if not isinstance(value, str) or not (
+                    re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", value) or (value == "" and kind == "time0")
+                ):
                     raise HTTPException(400, f"{key} must be a time such as 22:00")
             elif kind is bool:
                 if not isinstance(value, bool):

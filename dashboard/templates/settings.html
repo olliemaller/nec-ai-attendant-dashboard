@@ -30,6 +30,19 @@ aria-describedby="{{ help_id }}{% if errors.get(key) %} {{ key }}-error{% endif 
       <input class="switch" type="checkbox" role="switch" id="answering_outside" name="answering_outside" aria-describedby="answering-help"{% if s.answering_outside %} checked{% endif %}>
     </div>
 
+    {% if "away" in s %}
+    <div class="settings__sub">
+      <div class="switch-row">
+        <div>
+          <label for="away" class="switch-row__label">We're away: take messages only, all day</label>
+          <p class="muted" id="away-help">Until you turn this off, outside callers can only leave a message. They aren't told that nobody is home.
+            Numbers marked <a href="/lists">Always put through</a> still ring.</p>
+        </div>
+        <input class="switch" type="checkbox" role="switch" id="away" name="away" aria-describedby="away-help"{% if s.away %} checked{% endif %}>
+      </div>
+    </div>
+    {% endif %}
+
     {% if "after_hours_enabled" in s %}
     <div class="settings__sub">
       <div class="switch-row">
@@ -53,6 +66,21 @@ aria-describedby="{{ help_id }}{% if errors.get(key) %} {{ key }}-error{% endif 
         </div>
       </div>
       <p class="field__help" id="times-help" data-depends-on="after_hours_enabled">For example 10:00 pm until 7:00 am runs overnight.</p>
+      {% if "after_hours_weekend_start" in s %}
+      <div class="field-row field-row--times" data-depends-on="after_hours_enabled">
+        <div class="field">
+          <label for="after_hours_weekend_start">Weekends from</label>
+          <input id="after_hours_weekend_start" name="after_hours_weekend_start" type="time" step="60" value="{{ s.after_hours_weekend_start or '' }}" {{ described("after_hours_weekend_start", "weekend-help") }}>
+          {{ err("after_hours_weekend_start") }}
+        </div>
+        <div class="field">
+          <label for="after_hours_weekend_end">Weekends until</label>
+          <input id="after_hours_weekend_end" name="after_hours_weekend_end" type="time" step="60" value="{{ s.after_hours_weekend_end or '' }}" {{ described("after_hours_weekend_end", "weekend-help") }}>
+          {{ err("after_hours_weekend_end") }}
+        </div>
+      </div>
+      <p class="field__help" id="weekend-help" data-depends-on="after_hours_enabled">Leave these empty to use the same hours every day.</p>
+      {% endif %}
     </div>
     {% endif %}
   </fieldset>
@@ -84,6 +112,19 @@ aria-describedby="{{ help_id }}{% if errors.get(key) %} {{ key }}-error{% endif 
     </div>
     {% endif %}
   </fieldset>
+
+  {% if "blocked_summary" in s %}
+  <fieldset class="card">
+    <legend>Blocked callers</legend>
+    <div class="field">
+      <label for="blocked_summary">Send a daily summary at</label>
+      <input id="blocked_summary" name="blocked_summary" type="time" step="60" value="{{ s.blocked_summary or '' }}" {{ described("blocked_summary", "summary-help") }}>
+      <p class="field__help" id="summary-help">One alert on your phone listing who was turned away that day. Nothing is sent if there was nobody. Leave empty for no summary.{% if not s.message_alerts %}
+        It can't be sent yet: nobody is chosen for message alerts on the <a href="/voice#alerts">Voice ID page</a>.{% endif %}</p>
+      {{ err("blocked_summary") }}
+    </div>
+  </fieldset>
+  {% endif %}
 
   <fieldset class="card">
     <legend>Recording</legend>
