@@ -2216,7 +2216,7 @@ def parse_settings_form(form: dict[str, Any], current: dict[str, Any] | None = N
             return
         changes[key] = value
 
-    # An unticked box sends nothing, and neither does a page from before the update: the marker tells them apart.
+    # An unticked box sends nothing, nor does a page from before the update: the marker tells them apart.
     if known is not None and "away" in known and "away_shown" in form:
         changes["away"] = _as_bool(form, "away")
     number("barge_rms", int, 0, 32767, "Barge-in level")
