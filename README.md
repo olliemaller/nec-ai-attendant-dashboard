@@ -55,6 +55,7 @@ How the whole system fits together is written up in
   as text.
 - **Settings**: answering the outside line on or off, after-hours messages-only window, voice
   (Kokoro voice names), barge-in level and echo factor, maximum call length and call recording.
+  With engine 0.17+: an away switch, weekend quiet hours and a daily summary of blocked callers.
   Settings a newer engine adds (`background_ratio`, `ask_name_prompt`) appear when it reports them.
 - **Voice ID**: set up each person's voice from the house phone or, while a set-up waits, by
   calling the house from their mobile (they go straight to set-up). Each person shows which phones

@@ -234,6 +234,57 @@ def test_after_hours_settings_validated_and_saved(authed, mock_engine):
     )
 
 
+def test_away_weekend_hours_and_blocked_summary(authed, mock_engine):
+    settings = mock_engine.state.mock.settings
+    page = authed.get("/settings").text
+    assert (
+        'name="away"' in page
+        and 'name="after_hours_weekend_start" type="time" step="60" value="23:00"' in page
+    )
+    assert "nobody is chosen for message alerts" in page  # the summary goes to that phone
+    base = {
+        "csrf_token": page_csrf(authed),
+        "voice": "bf_emma",
+        "barge_rms": "900",
+        "barge_echo_factor": "2.5",
+        "max_call_seconds": "300",
+        "after_hours_enabled": "on",
+        "after_hours_start": "22:00",
+        "after_hours_end": "07:00",
+    }
+
+    def post(**more):
+        return authed.post("/settings", data={**base, **more}, follow_redirects=False)
+
+    def saved():
+        keys = ("away", "after_hours_weekend_start", "after_hours_weekend_end", "blocked_summary")
+        return tuple(settings[k] for k in keys)
+
+    # A page from before the update doesn't have the fields: that isn't "clear them", or "we're back".
+    settings["away"] = True
+    assert post().status_code == 303
+    assert saved() == (True, "23:00", "09:00", "")
+    times = {
+        "after_hours_weekend_start": "23:30",
+        "after_hours_weekend_end": "08:30",
+        "blocked_summary": "18:00",
+    }
+    assert post(away_shown="1", away="on", **times).status_code == 303
+    assert saved() == (True, "23:30", "08:30", "18:00")
+    empty = dict.fromkeys(times, "")
+    assert post(away_shown="1", **empty).status_code == 303
+    assert saved() == (False, "", "", "")
+    bad = post(**{**times, "after_hours_weekend_end": "9am", "blocked_summary": "25:00"})
+    assert bad.status_code == 400 and 'id="after_hours_weekend_end-error"' in bad.text
+    assert 'id="blocked_summary-error"' in bad.text
+    assert saved() == (False, "", "", "")
+    # The engine takes the same time in both as no quiet hours at weekends.
+    assert post(after_hours_weekend_start="00:00", after_hours_weekend_end="00:00").status_code == 303
+    assert saved() == (False, "00:00", "00:00", "")
+    settings["message_alerts"] = "Alex"
+    assert "nobody is chosen for message alerts" not in authed.get("/settings").text
+
+
 def test_older_engine_never_gets_unknown_settings():
     current = {
         "answering_outside": True,
@@ -269,7 +320,9 @@ def test_settings_numbers_reject_junk(value):
 def test_settings_page_hides_after_hours_for_an_older_engine():
     engine = engine_app({("GET", "/api/settings"): {"voice": "af_heart", "answering_outside": True}})
     client = client_for(engine)
-    assert "after_hours_start" not in client.get("/settings").text
+    page = client.get("/settings").text
+    for name in ("after_hours_start", "after_hours_weekend_start", 'name="away"', "blocked_summary"):
+        assert name not in page
 
 
 # --- Sessions and redirects --------------------------------------------------------------
