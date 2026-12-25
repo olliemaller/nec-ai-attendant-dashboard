@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import json
 import re
+import time
 from datetime import datetime, timedelta
 
 import httpx
@@ -559,6 +561,57 @@ def test_contacts_name_callers_and_beat_the_name_they_gave(make_client, mock_eng
     assert "Nan evil" in lists
     client.post("/contacts", data={"csrf_token": token, "action": "remove", "number": "0491570444"})
     assert "Nan evil" not in client.get("/calls").text
+
+
+def until(check):
+    deadline = time.monotonic() + 5
+    while not check():
+        assert time.monotonic() < deadline, "it never happened"
+        time.sleep(0.01)
+
+
+def test_contacts_are_sent_to_the_engine_at_start_and_after_a_change(make_client, mock_engine, tmp_path):
+    state = mock_engine.state.mock
+    Contacts(tmp_path).set("0491570444", "Nan")
+    client = make_client(data_dir=str(tmp_path))
+    until(lambda: getattr(state, "contacts", None) == [{"number": "0491570444", "name": "Nan"}])
+    login(client)
+    token = page_csrf(client, "/lists")
+    client.post(
+        "/lists/allow", data={"csrf_token": token, "action": "add", "number": "0491570445", "name": "Sam"}
+    )
+    until(lambda: {c["name"] for c in state.contacts} == {"Nan", "Sam"})
+    client.post("/contacts", data={"csrf_token": token, "action": "remove", "number": "0491570444"})
+    until(lambda: [c["name"] for c in state.contacts] == ["Sam"])
+
+
+def test_contacts_are_sent_again_when_the_engine_was_down(make_client, tmp_path, monkeypatch):
+    monkeypatch.setattr("dashboard.app.CONTACTS_RETRY", 0.01)
+    answers, got = [503, 503, 200], []
+
+    async def engine(scope, receive, send):
+        body = (await receive()).get("body", b"")
+        if scope["path"] != "/api/contacts":
+            status, reply = 200, b"[]"
+        else:
+            status, reply = (answers.pop(0) if answers else 200), b"[]"
+            got.append((status, json.loads(body)))
+        headers = [(b"content-type", b"application/json")]
+        await send({"type": "http.response.start", "status": status, "headers": headers})
+        await send({"type": "http.response.body", "body": reply})
+
+    Contacts(tmp_path).set("0491570444", "Nan")
+    make_client(engine_app=engine, data_dir=str(tmp_path))
+    until(lambda: got and got[-1][0] == 200)
+    assert [status for status, _ in got] == [503, 503, 200] and got[-1][1][0]["name"] == "Nan"
+
+
+def test_an_unreadable_contacts_file_never_wipes_the_engines_names(make_client, mock_engine, tmp_path):
+    (tmp_path / "contacts.json").write_text("{broken")
+    client = make_client(data_dir=str(tmp_path))
+    login(client)
+    client.get("/lists")
+    assert not hasattr(mock_engine.state.mock, "contacts")
 
 
 def test_contacts_need_csrf_and_valid_input(make_client, tmp_path):

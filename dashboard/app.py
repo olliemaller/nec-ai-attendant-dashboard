@@ -75,6 +75,7 @@ MESSAGE_FILTERS = ("new", "done", "all")
 STATS_RANGES = (7, 30, 90)
 PAGE_SIZE = 50
 ENGINE_BATCH = 500  # the engine's largest page
+CONTACTS_RETRY = 30  # seconds before the engine is sent the contacts again
 SEARCH_SCAN = 2000  # calls looked through per search page
 STATS_SCAN = 5000  # calls looked through for the stats breakdowns
 # Kokoro v1.0 voices (the engine's TTS). The engine accepts any name shaped like these.
@@ -218,8 +219,30 @@ def create_app(
             )
         if not book.writable:
             log.info("contacts are read-only: set server.data_dir to a writable folder to edit them")
+        syncing = asyncio.create_task(sync_contacts())
         yield
+        syncing.cancel()
         await engine.aclose()
+
+    contacts_changed = asyncio.Event()
+    contacts_changed.set()  # once at the start: the engine may have missed a change
+
+    async def sync_contacts() -> None:
+        """Send the engine the household's names, now and after each change, until it has them."""
+        while True:
+            await contacts_changed.wait()
+            contacts_changed.clear()
+            people = book.all()
+            if book.path is None or book.error:
+                continue  # never replace the engine's names with an unreadable file's empty list
+            try:
+                await engine.put_contacts(people)
+            except EngineError as exc:
+                if exc.status in (404, 405):
+                    continue  # an engine before 0.18.0
+                log.info("the engine doesn't have the contacts yet: %s", exc.message)
+                await asyncio.sleep(CONTACTS_RETRY)
+                contacts_changed.set()
 
     app = FastAPI(
         title="NEC AI attendant dashboard",
@@ -922,6 +945,8 @@ def create_app(
     def change_contact(form: dict) -> str | None:
         action = form.get("action")
         number = str(form.get("number", ""))[:64]
+        if action in ("save", "remove"):
+            contacts_changed.set()
         if action == "save":
             return book.set(number, str(form.get("name", ""))[:200])
         if action == "remove":
@@ -955,6 +980,7 @@ def create_app(
                 name = str(form.get("name", "")).strip()
                 if name and book.writable:
                     error = book.set(number, name)
+                    contacts_changed.set()
         elif action == "remove":
             target = number_key(str(form.get("number", "")))
             current = [n for n in current if number_key(n) != target]

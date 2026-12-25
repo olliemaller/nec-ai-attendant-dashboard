@@ -544,6 +544,11 @@ def create_mock_app(
         setattr(state, kind, list(body))
         return getattr(state, kind)
 
+    @app.put("/api/contacts")
+    async def put_contacts(body: Annotated[list, Body()]):
+        state.contacts = list(body)
+        return state.contacts
+
     @app.get("/api/settings")
     async def get_settings():
         return state.settings

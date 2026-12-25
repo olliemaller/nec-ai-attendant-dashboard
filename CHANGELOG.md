@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Your contact names in phone alerts.** The dashboard now sends the names you save to the engine, so a message alert can
+  say who a number belongs to. Needs engine 0.18.0; older engines are left alone.
+
 ## [0.14.0] - 2026-12-24
 
 ### Added

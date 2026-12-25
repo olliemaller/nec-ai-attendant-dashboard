@@ -156,6 +156,9 @@ class EngineClient:
     async def put_list(self, kind: str, numbers: list[str]) -> Any:
         return await self._json("PUT", f"/api/lists/{kind}", json=numbers)
 
+    async def put_contacts(self, contacts: list[dict[str, str]]) -> Any:
+        return await self._json("PUT", "/api/contacts", json=contacts)
+
     async def settings(self) -> dict:
         return await self._shaped(dict, "GET", "/api/settings")
 
