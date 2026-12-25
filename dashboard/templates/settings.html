@@ -97,7 +97,7 @@ aria-describedby="{{ help_id }}{% if errors.get(key) %} {{ key }}-error{% endif 
     <div class="settings__sub">
       <div class="switch-row">
         <label for="dnd-{{ loop.index }}" class="switch-row__label">{{ person }}</label>
-        <input class="switch" type="checkbox" role="switch" id="dnd-{{ loop.index }}" name="dnd:{{ person }}" aria-describedby="dnd-help"{% if person in s.do_not_disturb %} checked{% endif %}>
+        <input class="switch" type="checkbox" role="switch" id="dnd-{{ loop.index }}" name="dnd:{{ person }}" aria-describedby="dnd-help"{% if person | lower in s.do_not_disturb | map('lower') | list %} checked{% endif %}>
       </div>
     </div>
     {% endfor %}

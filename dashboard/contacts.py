@@ -26,6 +26,8 @@ log = logging.getLogger("dashboard.contacts")
 
 MAX_CONTACTS = 2000
 MAX_NAME = 60
+# Saving would replace everybody in a file that may only have a typo.
+UNREADABLE = "contacts.json can't be read, so nothing was saved. Fix it, or move it away to start again."
 
 
 def number_key(value: str | None) -> str:
@@ -68,10 +70,12 @@ class Contacts:
 
     def _load(self) -> None:
         if self.path is None or not self.path.is_file():
+            self.error = None
             return
         try:
             mtime = self.path.stat().st_mtime
             if mtime == self._mtime:
+                self.error = None
                 return
             data = json.loads(self.path.read_text(encoding="utf-8"))
             if not isinstance(data, list):
@@ -141,6 +145,8 @@ class Contacts:
             return "Contacts can't be saved: the dashboard has no writable data folder."
         with self._lock:
             self._load()
+            if self.error:
+                return UNREADABLE
             key = number_key(clean_number)
             if key not in self._items and len(self._items) >= MAX_CONTACTS:
                 return f"The contact list is limited to {MAX_CONTACTS:,} people."
@@ -157,6 +163,8 @@ class Contacts:
             return "Contacts can't be saved: the dashboard has no writable data folder."
         with self._lock:
             self._load()
+            if self.error:
+                return UNREADABLE
             if self._items.pop(number_key(number), None) is not None:
                 try:
                     self._save()

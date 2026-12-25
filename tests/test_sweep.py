@@ -307,7 +307,9 @@ def test_do_not_disturb_is_a_switch_for_each_person(authed, mock_engine):
 
     assert post(do_not_disturb_shown="1", **{"dnd:Alex": "on", "dnd:Sam": "on"}) == ["Alex", "Sam"]
     assert 'name="dnd:Alex" aria-describedby="dnd-help" checked>' in authed.get("/settings").text
-    assert post() == ["Alex", "Sam"]  # a page from before the update doesn't have the switches
+    settings["do_not_disturb"] = ["alex", "Sam"]  # typed in the config file
+    assert 'name="dnd:Alex" aria-describedby="dnd-help" checked>' in authed.get("/settings").text
+    assert post() == ["alex", "Sam"]  # a page from before the update doesn't have the switches
     assert post(do_not_disturb_shown="1") == []
 
 
@@ -651,11 +653,16 @@ def test_a_lost_or_unreadable_contacts_file_never_wipes_the_engines_names(
     token = page_csrf(client, "/lists")
     time.sleep(0.1)
     assert not hasattr(mock_engine.state.mock, "contacts")
-    # Saving a contact makes a good file again, so the names are sent.
-    client.post(
-        "/contacts", data={"csrf_token": token, "action": "save", "name": "Nan", "number": "0491570444"}
-    )
+    row = {"csrf_token": token, "action": "save", "name": "Nan", "number": "0491570144"}
+    client.post("/contacts", data=row)
+    if content is not None:  # it may only have a typo: saving would lose everybody else in it
+        time.sleep(0.1)
+        assert (tmp_path / "contacts.json").read_text() == content
+        assert not hasattr(mock_engine.state.mock, "contacts")
+        (tmp_path / "contacts.json").write_text('[{"number": "0491570145", "name": "Pop"}]')
+        client.post("/contacts", data=row)
     until(lambda: getattr(mock_engine.state.mock, "contacts", None))
+    assert len(mock_engine.state.mock.contacts) == (1 if content is None else 2)
 
 
 def test_one_failure_never_stops_the_contacts_for_good(make_client, mock_engine, tmp_path, monkeypatch):
@@ -707,7 +714,10 @@ def test_contact_store_survives_a_corrupt_file(tmp_path):
     (tmp_path / "contacts.json").write_text("{not json")
     book = Contacts(tmp_path)
     assert book.all() == [] and book.error
-    assert book.set("0491570002", "Sam") is None
+    assert "can't be read" in book.set("0491570002", "Sam") and "can't be read" in book.remove("0491570002")
+    assert (tmp_path / "contacts.json").read_text() == "{not json"
+    (tmp_path / "contacts.json").rename(tmp_path / "old.json")
+    assert book.set("0491570002", "Sam") is None and not book.error
     assert Contacts(tmp_path).name_for("+61491570002") == "Sam"
 
 

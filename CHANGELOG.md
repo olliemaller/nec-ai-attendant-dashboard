@@ -14,6 +14,10 @@ All notable changes to this project are documented here. The format follows
   a message; house phones and numbers marked "Always put through" still ring. Needs engine 0.18.0.
 - **Search calls by what was said**, as well as by name and number. Needs engine 0.18.0.
 
+### Fixed
+
+- A contacts file that can't be read is no longer replaced when you save a contact: fix it or move it away first.
+
 ## [0.14.0] - 2026-12-24
 
 ### Added
