@@ -982,7 +982,7 @@ def create_app(
         """Add, remove or replace numbers on the allow or block list. Returns an error, or None."""
         action = form.get("action")
         current = model.numbers(await engine.get_list(kind))
-        error = None
+        error = name_error = None
         if action == "add":
             number = normalise_number(str(form.get("number", "")))
             if number is None:
@@ -991,7 +991,7 @@ def create_app(
                 current = [*current, number]
                 name = str(form.get("name", "")).strip()
                 if name and book.writable:
-                    error = book.set(number, name)
+                    name_error = book.set(number, name)  # the number is still added
                     contacts_changed.set()
         elif action == "remove":
             target = number_key(str(form.get("number", "")))
@@ -1011,7 +1011,7 @@ def create_app(
         if error:
             return error
         await engine.put_list(kind, current)
-        return None
+        return name_error
 
     # --- settings --------------------------------------------------------------------
     @app.get("/settings", response_class=HTMLResponse)

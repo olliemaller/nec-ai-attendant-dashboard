@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-25
+
 ### Added
 
 - **Your contact names in phone alerts.** The dashboard now sends the names you save to the engine, so a message alert can

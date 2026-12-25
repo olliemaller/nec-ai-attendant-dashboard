@@ -27,7 +27,7 @@ log = logging.getLogger("dashboard.contacts")
 MAX_CONTACTS = 2000
 MAX_NAME = 60
 # Saving would replace everybody in a file that may only have a typo.
-UNREADABLE = "contacts.json can't be read, so nothing was saved. Fix it, or move it away to start again."
+UNREADABLE = "contacts.json can't be read, so the name wasn't saved. Fix it, or move it away to start again."
 
 
 def number_key(value: str | None) -> str:

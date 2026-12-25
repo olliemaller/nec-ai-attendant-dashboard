@@ -659,6 +659,9 @@ def test_a_lost_or_unreadable_contacts_file_never_wipes_the_engines_names(
         time.sleep(0.1)
         assert (tmp_path / "contacts.json").read_text() == content
         assert not hasattr(mock_engine.state.mock, "contacts")
+        block = {"csrf_token": token, "action": "add", "number": "0491570146", "name": "Pest"}
+        assert "can&#39;t be read" in client.post("/lists/block", data=block).text
+        assert "0491570146" in mock_engine.state.mock.block  # blocked all the same
         (tmp_path / "contacts.json").write_text('[{"number": "0491570145", "name": "Pop"}]')
         client.post("/contacts", data=row)
     until(lambda: getattr(mock_engine.state.mock, "contacts", None))
