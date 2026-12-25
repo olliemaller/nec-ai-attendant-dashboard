@@ -1933,9 +1933,10 @@ def create_app(
         updates = None
         updates_note = None
         install = None
+        call_path = None
         if status is not None:
-            # Independent of each other, so ask for all three at once.
-            calls = [engine.stats(7), engine.updates()]
+            # Independent of each other, so ask for them all at once.
+            calls = [engine.stats(7), engine.updates(), engine.health()]
             if status.get("updater"):
                 calls.append(engine.install_status())
             got = await asyncio.gather(*calls, return_exceptions=True)
@@ -1948,8 +1949,10 @@ def create_app(
                 updates_note = got[1].message
             else:
                 updates = model.updates(got[1])
-            if len(got) > 2 and not isinstance(got[2], EngineError):
-                install = model.install_status(got[2])
+            if not (isinstance(got[2], EngineError) and got[2].status == 404):  # 404: before 0.19.0
+                call_path = model.health(got[2], status, latency_ms)
+            if len(got) > 3 and not isinstance(got[3], EngineError):
+                install = model.install_status(got[3])
         return render(
             request,
             "health.html",
@@ -1963,6 +1966,7 @@ def create_app(
             updates_note=updates_note,
             update_error=request.query_params.get("update_error", "")[:200],
             api_ms=latency_ms,
+            call_path=call_path,
             engine_url=settings.engine_url,
             data_dir=settings.data_dir,
             contacts_count=len(book.all()),

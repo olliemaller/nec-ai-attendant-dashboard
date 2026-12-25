@@ -205,6 +205,9 @@ class EngineClient:
     async def restart(self) -> Any:
         return await self._json("POST", "/api/v1/restart")
 
+    async def health(self) -> dict:
+        return await self._shaped(dict, "GET", "/api/v1/health")
+
     async def install_status(self) -> dict:
         return await self._shaped(dict, "GET", "/api/v1/updates/install")
 

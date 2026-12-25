@@ -9,6 +9,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 
 from dashboard.mock_engine import create_mock_app
@@ -148,6 +149,65 @@ def test_health(authed):
     assert resp.status_code == 200
     assert "Reachable" in resp.text
     assert "faster-whisper" in resp.text and "qwen2.5" in resp.text and "kokoro" in resp.text
+
+
+def test_health_call_path(authed, mock_engine):
+    page = authed.get("/health").text
+    assert "Outside calls are being answered" in page and "All working" in page
+    names = ("Phone line", "AVA", "Speech", "Language model", "Attendant", "Home Assistant")
+    where = [page.index(f"<strong>{n}</strong>") for n in names]
+    assert where == sorted(where)
+    mock_engine.state.mock.down["speech"] = "2026-12-25T16:12:00+11:00"
+    page = authed.get("/health").text
+    assert "Outside calls ring the house phones" in page and "1 part down" in page
+    assert "Not answering since" in page
+
+
+def test_health_titles():
+    from dashboard import model
+
+    on = {"answering_outside": True, "skills": {"port": 8097}}
+
+    def path(status, **ok):
+        parts = [{"key": k, "ok": v, "ms": 5 if v else None, "since": None} for k, v in ok.items()]
+        return model.health({"parts": parts}, status, 4.0)
+
+    def title(status, **ok):
+        return path(status, **ok)["title"]
+
+    up = {"line": True, "ava": True, "speech": True, "llm": True, "home_assistant": True}
+    assert title(on, **up) == "Outside calls are being answered"
+    assert title(on, **{**up, "home_assistant": False}) == "Outside calls are being answered"
+    assert title(on, **{**up, "llm": False}) == "Outside calls ring the house phones"
+    assert title(on, **{**up, "line": False, "llm": False}) == "Outside calls can't reach the attendant"
+    off = {**on, "answering_outside": False}
+    assert title(off, **up) == "Answering is off: outside calls ring the house phones"
+    # Never promise what wasn't checked.
+    assert title(on, home_assistant=True) == "What a call depends on"
+    assert title(on, **{k: v for k, v in up.items() if k != "line"}) == "What a call depends on"
+    # The API answers but AVA can't ask the attendant anything.
+    skills_off = path({**on, "skills": None}, **up)
+    assert (skills_off["title"], skills_off["down"]) == ("Outside calls ring the house phones", 1)
+    # A malformed answer never breaks the page.
+    odd = model.health({"parts": ["x", {"key": 5}, {"key": "ava", "ok": "yes", "since": "<b>"}]}, on, 4.0)
+    assert [(p["key"], p["ok"], p["since"]) for p in odd["parts"]] == [
+        ("ava", False, None),
+        ("attendant", True, None),
+    ]
+
+
+@pytest.mark.parametrize(("status", "shown"), [(404, False), (500, True)])
+def test_health_when_the_check_fails(authed, monkeypatch, status, shown):
+    """An older engine (404) looks as before; any other failure says so."""
+    from dashboard.engine import EngineClient, EngineError
+
+    async def fail(self):
+        raise EngineError("no", status)
+
+    monkeypatch.setattr(EngineClient, "health", fail)
+    page = authed.get("/health").text
+    assert ("couldn't be checked" in page.replace("&#39;", "'")) is shown
+    assert "All working" not in page and "Reachable" in page
 
 
 def test_always_dark(authed):

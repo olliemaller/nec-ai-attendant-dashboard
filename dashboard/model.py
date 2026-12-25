@@ -233,6 +233,51 @@ def status(raw: Any) -> dict[str, Any] | None:
     }
 
 
+# What a call depends on, in the order a call meets it: the engine's key, name and what it does.
+HEALTH_PARTS = (
+    ("line", "Phone line", "The phone system can reach the attendant"),
+    ("ava", "AVA", "Answers the call and runs the conversation"),
+    ("speech", "Speech", "Hears the caller and speaks the reply"),
+    ("llm", "Language model", "Decides what to say"),
+    ("attendant", "Attendant", "Messages, voice check, PIN and do not disturb"),
+    ("home_assistant", "Home Assistant", "House control and alerts to your phone"),
+)
+
+
+def health(raw: Any, status: dict[str, Any], api_ms: float) -> dict[str, Any]:
+    """The call path for the Health page, from an engine that answered `status`."""
+    sent = raw.get("parts") if isinstance(raw, dict) else None
+    if not isinstance(sent, list):
+        return {"title": "The parts a call depends on couldn't be checked", "parts": [], "down": 0}
+    got = {p["key"]: p for p in sent if isinstance(p, dict) and isinstance(p.get("key"), str)}
+    # AVA and the PBX ask the attendant through Skills for AVA: with those off, calls ring the house phones.
+    got["attendant"] = {"ok": "ava" not in got or status["skills"] is not None, "ms": api_ms}
+    parts = [
+        {
+            "key": key,
+            "name": name,
+            "does": does,
+            "ok": got[key].get("ok") is True,
+            "ms": number(got[key].get("ms")),
+            "since": got[key].get("since") if parse_dt(got[key].get("since")) else None,
+        }
+        for key, name, does in HEALTH_PARTS
+        if key in got
+    ]
+    down = {p["key"] for p in parts if not p["ok"]}
+    if "line" in down:
+        title = "Outside calls can't reach the attendant"
+    elif down & {"ava", "speech", "llm", "attendant"}:
+        title = "Outside calls ring the house phones"
+    elif not status["answering_outside"]:
+        title = "Answering is off: outside calls ring the house phones"
+    elif {"line", "ava", "speech", "llm"} <= got.keys():
+        title = "Outside calls are being answered"
+    else:
+        title = "What a call depends on"  # not everything is checked here, so don't promise anything
+    return {"title": title, "parts": parts, "down": len(down)}
+
+
 def _skills(raw: Any) -> dict[str, Any] | None:
     """Engine 0.7.0+: Skills for AVA (None when off or from an older engine)."""
     if not isinstance(raw, dict):

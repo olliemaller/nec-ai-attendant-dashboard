@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-25
+
+### Added
+
+- The Health page starts with every part a call depends on (the phone line, AVA, speech, the language model, the
+  attendant and Home Assistant) and says whether outside calls are being answered. Needs engine 0.19.0; with an older
+  engine the page looks as before.
+
 ## [0.15.0] - 2026-12-25
 
 ### Added
