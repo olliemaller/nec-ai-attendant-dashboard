@@ -74,19 +74,24 @@ How the whole system fits together is written up in
   lines (unknown caller, known contact or house phone, optionally after hours) and shows each
   reply with how long the caller waited, split into end of speech, words and first sound. Nothing
   happens for real: no phone rings, no message is saved and nothing is announced. Needs engine 0.5.0.
+- **Learning**: the attendant's short note on each caller, to edit or forget, and the rules it
+  suggests for how it talks. Suggested rules aren't used until
+  you approve them; caller notes are used straight away. Needs engine 0.4.0.
 - **Stats**: calls, messages and transfers per day over 7, 30 or 90 days, how calls ended, the
   most frequent outside callers, calls by time of day, average call length and latencies.
 - **Health**: engine reachability, the engine and dashboard versions, uptime, the STT, LLM and TTS
   models in use, their timings, recordings disk space (when the engine reports it) and a **Check for
   updates** button that offers to install a newer engine or dashboard.
-
-Dashboard 0.12 is made for engine 0.12.1 or later. With an older engine, the Security log, phone
-approval, Unlock and each person's last checks show a short "update the engine" note instead.
 - Always dark, with motion that holds still when you ask for reduced motion, a thumb-friendly
   tab bar on phones, keyboard and screen-reader friendly.
 - The black-and-white look comes from the shared brand tokens in [`brand/`](brand/):
   one CSS file of colours, type, spacing and motion, with Inter self-hosted. Every text and
   status colour meets WCAG AA (`python brand/check_contrast.py`).
+
+The dashboard shows what the engine offers, so keep both up to date: message alerts need engine
+0.15.0, and "We're away", weekend quiet hours and the daily summary need 0.17.0. With an engine
+older than 0.12.1, the Security log, phone approval, Unlock and each person's last checks show a
+short "update the engine" note instead.
 
 ### Everything stays on your network
 
@@ -218,6 +223,7 @@ Settings come from the TOML file; the environment variables override it.
 | `server.secret_key` | `DASHBOARD_SECRET_KEY` | random | Signs session cookies; at least 32 characters. If unset, one is made once and kept in the data folder as `session.key`; only without a writable data folder do sessions end on restart. |
 | `server.cookie_secure` | `DASHBOARD_COOKIE_SECURE` | `false` | Mark cookies `Secure`. Turn on when serving over HTTPS (see [HTTPS](#https)). |
 | `server.session_hours` | | `12` | How long a sign-in lasts. |
+| `server.app_token_days` | | `30` | How long an app stays signed in. |
 | `server.timezone` | `DASHBOARD_TIMEZONE` | `Australia/Melbourne` | Time zone for dates and times on screen. |
 | `server.data_dir` | `DASHBOARD_DATA_DIR` | `$STATE_DIRECTORY` | Folder for `contacts.json` and the signed-out sessions and app tokens. Without a writable folder, contacts are read-only and a restart forgets sign-outs. |
 | `engine.url` | `DASHBOARD_ENGINE_URL` | `http://127.0.0.1:8099` | The engine's HTTP API. |
@@ -343,11 +349,13 @@ layouts. The dashboard serves a copy of `brand/oliver-tokens.css` and `brand/fon
 
 ### Engine API used
 
-The dashboard uses the engine endpoints documented in the engine's README: `GET /api/status`,
+The dashboard uses the engine endpoints documented in the engine's `docs/API.md`: `GET /api/status`,
 `GET /api/calls`, `GET /api/calls/{id}`, `GET /api/calls/{id}/recording` (range requests are
 passed through), `GET /api/messages`, `POST /api/messages/{id}`, `GET`/`PUT /api/lists/{allow|block}`,
 `GET`/`PUT /api/settings`, `GET /api/stats`, `GET /api/v1/updates`, `POST /api/v1/updates/check`,
-`GET /api/v1/test-call/scripts`, `POST /api/v1/test-call`, the voice ID endpoints under
+`GET /api/v1/test-call/scripts`, `POST /api/v1/test-call`, the learning endpoints under
+`/api/v1/learning`, `GET /api/v1/homes`, `PUT /api/v1/homes/{key}/token`,
+`POST /api/v1/restart`, `GET`/`POST /api/v1/updates/install`, the voice ID endpoints under
 `/api/v1/voice`, and from engine 0.12.1 `GET /api/v1/security`, `DELETE
 /api/v1/voice/people/{person}/lockout`, `GET /api/v1/approval/services` and `POST
 /api/v1/approval/test`, plus the `/api/events` WebSocket (including its `security` events).
