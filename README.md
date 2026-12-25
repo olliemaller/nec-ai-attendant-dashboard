@@ -76,7 +76,7 @@ How the whole system fits together is written up in
   happens for real: no phone rings, no message is saved and nothing is announced. Needs engine 0.5.0.
 - **Learning**: the attendant's short note on each caller, to edit or forget, and the rules it
   suggests for how it talks. Suggested rules aren't used until
-  you approve them; caller notes are used straight away.
+  you approve them; caller notes are used straight away. Needs engine 0.4.0.
 - **Stats**: calls, messages and transfers per day over 7, 30 or 90 days, how calls ended, the
   most frequent outside callers, calls by time of day, average call length and latencies.
 - **Health**: engine reachability, the engine and dashboard versions, uptime, the STT, LLM and TTS
@@ -354,7 +354,8 @@ The dashboard uses the engine endpoints documented in the engine's `docs/API.md`
 passed through), `GET /api/messages`, `POST /api/messages/{id}`, `GET`/`PUT /api/lists/{allow|block}`,
 `GET`/`PUT /api/settings`, `GET /api/stats`, `GET /api/v1/updates`, `POST /api/v1/updates/check`,
 `GET /api/v1/test-call/scripts`, `POST /api/v1/test-call`, the learning endpoints under
-`/api/v1/learning`, `POST /api/v1/restart`, `/api/v1/updates/install`, the voice ID endpoints under
+`/api/v1/learning`, `GET /api/v1/homes`, `PUT /api/v1/homes/{key}/token`,
+`POST /api/v1/restart`, `GET`/`POST /api/v1/updates/install`, the voice ID endpoints under
 `/api/v1/voice`, and from engine 0.12.1 `GET /api/v1/security`, `DELETE
 /api/v1/voice/people/{person}/lockout`, `GET /api/v1/approval/services` and `POST
 /api/v1/approval/test`, plus the `/api/events` WebSocket (including its `security` events).
