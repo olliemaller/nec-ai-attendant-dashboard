@@ -76,6 +76,7 @@ STATS_RANGES = (7, 30, 90)
 PAGE_SIZE = 50
 ENGINE_BATCH = 500  # the engine's largest page
 CONTACTS_RETRY = 30  # seconds before the engine is sent the contacts again
+CONTACTS_RETRY_LONG = 3600  # ... when it can't take them until it is updated
 SEARCH_SCAN = 2000  # calls looked through per search page
 STATS_SCAN = 5000  # calls looked through for the stats breakdowns
 # Kokoro v1.0 voices (the engine's TTS). The engine accepts any name shaped like these.
@@ -232,17 +233,23 @@ def create_app(
         while True:
             await contacts_changed.wait()
             contacts_changed.clear()
-            people = book.all()
-            if book.path is None or book.error:
-                continue  # never replace the engine's names with an unreadable file's empty list
+            wait = CONTACTS_RETRY
             try:
+                people = book.all()
+                if book.error or book.path is None or not book.path.is_file():
+                    continue  # never replace the engine's names with a lost file's empty list
                 await engine.put_contacts(people)
             except EngineError as exc:
-                if exc.status in (404, 405):
-                    continue  # an engine before 0.18.0
+                if exc.status in (404, 405, 413):  # an engine before 0.18.0, or more than it takes
+                    wait = CONTACTS_RETRY_LONG
                 log.info("the engine doesn't have the contacts yet: %s", exc.message)
-                await asyncio.sleep(CONTACTS_RETRY)
-                contacts_changed.set()
+            except Exception:  # the names must not stop for good because of one bad moment
+                log.exception("sending the contacts failed")
+            else:
+                continue
+            with contextlib.suppress(TimeoutError):  # a change is sent at once
+                await asyncio.wait_for(contacts_changed.wait(), wait)
+            contacts_changed.set()
 
     app = FastAPI(
         title="NEC AI attendant dashboard",

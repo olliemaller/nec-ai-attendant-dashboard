@@ -585,9 +585,11 @@ def test_contacts_are_sent_to_the_engine_at_start_and_after_a_change(make_client
     until(lambda: [c["name"] for c in state.contacts] == ["Sam"])
 
 
-def test_contacts_are_sent_again_when_the_engine_was_down(make_client, tmp_path, monkeypatch):
+@pytest.mark.parametrize("failure", [503, 404])
+def test_contacts_are_sent_again_when_the_engine_was_down_or_old(make_client, tmp_path, monkeypatch, failure):
     monkeypatch.setattr("dashboard.app.CONTACTS_RETRY", 0.01)
-    answers, got = [503, 503, 200], []
+    monkeypatch.setattr("dashboard.app.CONTACTS_RETRY_LONG", 0.01)
+    answers, got = [failure, failure, 200], []
 
     async def engine(scope, receive, send):
         body = (await receive()).get("body", b"")
@@ -603,15 +605,42 @@ def test_contacts_are_sent_again_when_the_engine_was_down(make_client, tmp_path,
     Contacts(tmp_path).set("0491570444", "Nan")
     make_client(engine_app=engine, data_dir=str(tmp_path))
     until(lambda: got and got[-1][0] == 200)
-    assert [status for status, _ in got] == [503, 503, 200] and got[-1][1][0]["name"] == "Nan"
+    assert [status for status, _ in got] == [failure, failure, 200] and got[-1][1][0]["name"] == "Nan"
 
 
-def test_an_unreadable_contacts_file_never_wipes_the_engines_names(make_client, mock_engine, tmp_path):
-    (tmp_path / "contacts.json").write_text("{broken")
+@pytest.mark.parametrize("content", [None, "{broken", "{}"])
+def test_a_lost_or_unreadable_contacts_file_never_wipes_the_engines_names(
+    make_client, mock_engine, tmp_path, content
+):
+    if content is not None:
+        (tmp_path / "contacts.json").write_text(content)
     client = make_client(data_dir=str(tmp_path))
     login(client)
-    client.get("/lists")
+    token = page_csrf(client, "/lists")
+    time.sleep(0.1)
     assert not hasattr(mock_engine.state.mock, "contacts")
+    # Saving a contact makes a good file again, so the names are sent.
+    client.post(
+        "/contacts", data={"csrf_token": token, "action": "save", "name": "Nan", "number": "0491570444"}
+    )
+    until(lambda: getattr(mock_engine.state.mock, "contacts", None))
+
+
+def test_one_failure_never_stops_the_contacts_for_good(make_client, mock_engine, tmp_path, monkeypatch):
+    monkeypatch.setattr("dashboard.app.CONTACTS_RETRY", 0.01)
+    good, calls = Contacts.all, []
+
+    def all_but_the_first(self):
+        calls.append(1)
+        if len(calls) == 1:
+            raise OSError("disk")
+        return good(self)
+
+    Contacts(tmp_path).set("0491570444", "Nan")
+    monkeypatch.setattr(Contacts, "all", all_but_the_first)
+    make_client(data_dir=str(tmp_path))
+    until(lambda: getattr(mock_engine.state.mock, "contacts", None))
+    assert clean_name("\ud800x") == "x"
 
 
 def test_contacts_need_csrf_and_valid_input(make_client, tmp_path):
