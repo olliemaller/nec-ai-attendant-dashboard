@@ -91,6 +91,7 @@ def call(raw: Any, now: float | None = None) -> dict[str, Any] | None:
         "first_words_ms_avg": number(raw.get("first_words_ms_avg")),
         "recording": raw.get("recording") is True,
         "allowlisted": raw.get("allowlisted") is True,
+        "said": raw.get("said") is True,
         "flags": [text(f, 40) for f in flags[:10]],
         "verified_by": verified_by(raw.get("verified_by")),
     }

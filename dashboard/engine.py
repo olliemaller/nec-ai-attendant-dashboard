@@ -95,8 +95,10 @@ class EngineClient:
     async def status(self) -> dict:
         return await self._shaped(dict, "GET", "/api/status")
 
-    async def calls(self, limit: int = 50, before: str | int | None = None) -> list[dict]:
+    async def calls(self, limit: int = 50, before: str | int | None = None, said: str = "") -> list[dict]:
         params: dict[str, Any] = {"limit": limit}
+        if said:
+            params["said"] = said
         if before not in (None, ""):
             params["before"] = before
         return await self._shaped(list, "GET", "/api/calls", params=params)

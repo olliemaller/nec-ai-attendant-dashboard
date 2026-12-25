@@ -287,6 +287,38 @@ def test_away_weekend_hours_and_blocked_summary(authed, mock_engine):
     assert "nobody is chosen for message alerts" not in authed.get("/settings").text
 
 
+def test_do_not_disturb_is_a_switch_for_each_person(authed, mock_engine):
+    settings = mock_engine.state.mock.settings
+    page = authed.get("/settings").text
+    assert 'name="dnd:Alex" aria-describedby="dnd-help">' in page and "dnd:the kitchen" not in page
+    base = {
+        "csrf_token": page_csrf(authed),
+        "voice": "bf_emma",
+        "barge_rms": "900",
+        "barge_echo_factor": "2.5",
+        "max_call_seconds": "300",
+        "after_hours_start": "22:00",
+        "after_hours_end": "07:00",
+    }
+
+    def post(**more):
+        assert authed.post("/settings", data={**base, **more}, follow_redirects=False).status_code == 303
+        return settings["do_not_disturb"]
+
+    assert post(do_not_disturb_shown="1", **{"dnd:Alex": "on", "dnd:Sam": "on"}) == ["Alex", "Sam"]
+    assert 'name="dnd:Alex" aria-describedby="dnd-help" checked>' in authed.get("/settings").text
+    assert post() == ["Alex", "Sam"]  # a page from before the update doesn't have the switches
+    assert post(do_not_disturb_shown="1") == []
+
+
+def test_calls_are_found_by_what_was_said(authed, mock_engine):
+    calls = mock_engine.state.mock.calls
+    calls[3]["turns"].append({**calls[3]["turns"][0], "role": "caller", "text": "About the Zeppelin"})
+    page = authed.get("/calls?q=zeppelin").text
+    assert "1 match" in page and f"/calls/{calls[3]['id']}" in page
+    assert "No matches" in authed.get("/calls?q=zeppelins").text
+
+
 def test_older_engine_never_gets_unknown_settings():
     current = {
         "answering_outside": True,

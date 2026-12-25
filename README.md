@@ -90,7 +90,8 @@ How the whole system fits together is written up in
 
 The dashboard shows what the engine offers, so keep both up to date: message alerts need engine
 0.15.0, and "We're away", weekend quiet hours and the daily summary need 0.17.0, and
-your contact names in message alerts need 0.18.0. With an engine
+your contact names in message alerts, do not disturb and searching calls by what was said need
+0.18.0. With an engine
 older than 0.12.1, the Security log, phone approval, Unlock and each person's last checks show a
 short "update the engine" note instead.
 

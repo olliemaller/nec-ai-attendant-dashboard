@@ -347,8 +347,8 @@ def create_app(
             c["contact"] = names.get(number_key(c.get("caller"))) if c.get("caller") else None
         return calls
 
-    async def fetch_calls(limit: int, before: str | None = None) -> list[dict]:
-        return with_names(model.calls(await engine.calls(limit=limit, before=before or None)))
+    async def fetch_calls(limit: int, before: str | None = None, said: str = "") -> list[dict]:
+        return with_names(model.calls(await engine.calls(limit=limit, before=before or None, said=said)))
 
     async def new_message_count() -> int | None:
         try:
@@ -653,7 +653,11 @@ def create_app(
                 hay = " ".join(
                     str(c.get(k) or "") for k in ("caller", "caller_name", "contact", "target", "extension")
                 ).casefold()
-                if needle not in hay and not (query_digits and query_digits in number_key(c["caller"])):
+                if (
+                    not c["said"]
+                    and needle not in hay
+                    and not (query_digits and query_digits in number_key(c["caller"]))
+                ):
                     return False
             return True
 
@@ -667,8 +671,9 @@ def create_app(
             more = len(found) >= PAGE_SIZE
             cursor = found[-1]["id"] if found else None
         else:
+            said = query if len(query) >= 3 else ""
             while scanned < SEARCH_SCAN and len(found) < PAGE_SIZE:
-                batch = await fetch_calls(ENGINE_BATCH, cursor)
+                batch = await fetch_calls(ENGINE_BATCH, cursor, said)
                 if not batch:
                     more = False
                     break
@@ -1013,7 +1018,21 @@ def create_app(
     async def settings_page(request: Request):
         session = require_session(request)
         current = model.settings(await engine.settings())
-        return render(request, "settings.html", session, s=current, errors={}, voices=voices_for(current))
+        return render(
+            request,
+            "settings.html",
+            session,
+            s=current,
+            errors={},
+            voices=voices_for(current),
+            people=people_in(current),
+        )
+
+    def people_in(current: dict) -> list[str]:
+        """The directory's people, once each: not its rooms ("the kitchen")."""
+        directory = current.get("directory") if isinstance(current.get("directory"), dict) else {}
+        names = [n for n in directory.values() if isinstance(n, str) and not n.lower().startswith("the ")]
+        return list(dict.fromkeys(names))
 
     def voices_for(current: dict) -> list[str]:
         voice = str(current.get("voice") or "")
@@ -1035,6 +1054,7 @@ def create_app(
                 s=merged,
                 errors=errs,
                 voices=voices_for(current),
+                people=people_in(current),
             )
 
         if errors:
@@ -2252,6 +2272,8 @@ def parse_settings_form(form: dict[str, Any], current: dict[str, Any] | None = N
     # An unticked box sends nothing, nor does a page from before the update: the marker tells them apart.
     if known is not None and "away" in known and "away_shown" in form:
         changes["away"] = _as_bool(form, "away")
+    if known is not None and "do_not_disturb" in known and "do_not_disturb_shown" in form:
+        changes["do_not_disturb"] = [key[4:] for key in form if key.startswith("dnd:")]
     number("barge_rms", int, 0, 32767, "Barge-in level")
     number("barge_echo_factor", float, 0.0, 10.0, "Echo factor")
     number("max_call_seconds", int, 30, 3600, "Maximum call length")
