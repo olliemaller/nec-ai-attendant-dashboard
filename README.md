@@ -79,7 +79,8 @@ How the whole system fits together is written up in
   you approve them; caller notes are used straight away. Needs engine 0.4.0.
 - **Stats**: calls, messages and transfers per day over 7, 30 or 90 days, how calls ended, the
   most frequent outside callers, calls by time of day, average call length and latencies.
-- **Health**: engine reachability, the engine and dashboard versions, uptime, the STT, LLM and TTS
+- **Health**: whether outside calls are being answered and every part a call depends on (needs engine
+  0.19.0 with `ava_health_url` and `phone_line` set), engine reachability, the engine and dashboard versions, uptime, the STT, LLM and TTS
   models in use, their timings, recordings disk space (when the engine reports it) and a **Check for
   updates** button that offers to install a newer engine or dashboard.
 - Always dark, with motion that holds still when you ask for reduced motion, a thumb-friendly
@@ -91,7 +92,7 @@ How the whole system fits together is written up in
 The dashboard shows what the engine offers, so keep both up to date: message alerts need engine
 0.15.0, and "We're away", weekend quiet hours and the daily summary need 0.17.0, and
 your contact names in message alerts, do not disturb and searching calls by what was said need
-0.18.0. With an engine
+0.18.0, and the call path on the Health page needs 0.19.0. With an engine
 older than 0.12.1, the Security log, phone approval, Unlock and each person's last checks show a
 short "update the engine" note instead.
 
@@ -359,7 +360,7 @@ passed through), `GET /api/messages`, `POST /api/messages/{id}`, `GET`/`PUT /api
 `GET /api/v1/test-call/scripts`, `POST /api/v1/test-call`, the learning endpoints under
 `/api/v1/learning`, `GET /api/v1/homes`, `PUT /api/v1/homes/{key}/token`,
 `POST /api/v1/restart`, `GET`/`POST /api/v1/updates/install`, the voice ID endpoints under
-`/api/v1/voice`, and from engine 0.12.1 `GET /api/v1/security`, `DELETE
+`/api/v1/voice`, `GET /api/v1/health`, and from engine 0.12.1 `GET /api/v1/security`, `DELETE
 /api/v1/voice/people/{person}/lockout`, `GET /api/v1/approval/services` and `POST
 /api/v1/approval/test`, plus the `/api/events` WebSocket (including its `security` events).
 

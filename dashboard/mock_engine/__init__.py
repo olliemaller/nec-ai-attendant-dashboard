@@ -206,6 +206,7 @@ class MockState:
         self.started_whisper = "large-v3-turbo"
         self.home_tokens: set[str] = set()
         self.install: dict = {"state": "idle"}
+        self.down: dict[str, str] = {}  # health part -> since when it isn't answering
         self.updates: dict = {"checked_at": None, "ok": None, "any_newer": False, "components": []}
         # Voice ID (fictional household): Alex is set up on the house phone and a mobile, with a PIN;
         # Sam on the house phone only; Jordan not yet.
@@ -660,6 +661,15 @@ def create_mock_app(
     async def restart():
         state.started_whisper = state.settings["whisper_model"]
         return {"ok": True, "restarting": True}
+
+    @app.get("/api/v1/health")
+    async def health():
+        parts = (("line", 30), ("ava", 59), ("speech", 8), ("llm", 9), ("home_assistant", 16))
+        return {
+            "parts": [
+                {"key": k, "ok": k not in state.down, "ms": ms, "since": state.down.get(k)} for k, ms in parts
+            ]
+        }
 
     @app.get("/api/v1/updates/install")
     async def install_status():

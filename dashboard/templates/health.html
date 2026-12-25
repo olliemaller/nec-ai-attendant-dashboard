@@ -5,10 +5,38 @@
 <div class="page-head">
   <div>
     <h1>Health</h1>
-    <p class="muted">Engine status, the models it runs and how fast they answer.</p>
+    <p class="muted">Whether calls are being answered, and how fast.</p>
   </div>
   <a class="button" href="/health">{{ icon("refresh") }} Refresh</a>
 </div>
+{% if call_path %}
+<section class="card" aria-labelledby="path-title">
+  <div class="card__head">
+    <div>
+      <h2 id="path-title">{{ call_path.title }}</h2>
+      <p class="muted small">{% if call_path.parts %}Checked just now.{% else %}Refresh to try again.{% endif %}{% if status.last_call_at %} Last call: {{ status.last_call_at | datetime }}.{% endif %}</p>
+    </div>
+    {% if call_path.down %}
+    <span class="status status--bad">{{ icon("alert") }} {{ call_path.down }} part{{ "" if call_path.down == 1 else "s" }} down</span>
+    {% elif call_path.parts %}
+    <span class="status status--good">{{ icon("check") }} All working</span>
+    {% endif %}
+  </div>
+  <ul class="list">
+    {% for p in call_path.parts %}
+    <li class="list__row">
+      <span class="list__main">
+        <strong>{{ p.name }}</strong>
+        <span class="muted">{% if p.ok %}{{ p.does }}{% elif p.since %}Not answering since {{ p.since | datetime }}{% else %}Not answering{% endif %}</span>
+      </span>
+      <span class="badges">
+        {% if p.ok %}{% if p.ms is not none %}<span class="muted small">{{ p.ms | ms }}</span>{% endif %}<span class="badge badge--good">Working</span>{% else %}<span class="badge badge--bad">Not answering</span>{% endif %}
+      </span>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
 <div class="grid grid--two">
   <section class="card" aria-labelledby="engine-title">
     <div class="card__head">
