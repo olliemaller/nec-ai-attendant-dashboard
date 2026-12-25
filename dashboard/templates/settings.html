@@ -87,6 +87,23 @@ aria-describedby="{{ help_id }}{% if errors.get(key) %} {{ key }}-error{% endif 
     {% endif %}
   </fieldset>
 
+  {% if "do_not_disturb" in s and people %}
+  <fieldset class="card">
+    <legend>Do not disturb</legend>
+    <input type="hidden" name="do_not_disturb_shown" value="1">
+    <p class="muted" id="dnd-help">Outside callers asking for someone who is switched on here can only leave them a message.
+      House phones and numbers marked <a href="/lists">Always put through</a> still ring.</p>
+    {% for person in people %}
+    <div class="settings__sub">
+      <div class="switch-row">
+        <label for="dnd-{{ loop.index }}" class="switch-row__label">{{ person }}</label>
+        <input class="switch" type="checkbox" role="switch" id="dnd-{{ loop.index }}" name="dnd:{{ person }}" aria-describedby="dnd-help"{% if person | lower in s.do_not_disturb | map('lower') | list %} checked{% endif %}>
+      </div>
+    </div>
+    {% endfor %}
+  </fieldset>
+  {% endif %}
+
   <fieldset class="card">
     <legend>How the attendant sounds</legend>
     <div class="field">

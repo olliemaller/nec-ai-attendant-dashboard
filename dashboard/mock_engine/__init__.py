@@ -37,6 +37,7 @@ SETTINGS_KEYS = {
     "after_hours_weekend_end": "time0",
     "away": bool,
     "blocked_summary": "time0",
+    "do_not_disturb": "people",  # engine 0.18+
     # newer engines (0.3+): editable from the dashboard
     "household": "text",
     "home_name": "text0",
@@ -150,6 +151,7 @@ class MockState:
             "after_hours_weekend_end": "09:00",
             "away": False,
             "blocked_summary": "",
+            "do_not_disturb": [],
             "household": "the Example household",
             "home_name": "Home",
             "directory": {
@@ -489,12 +491,20 @@ def create_mock_app(
         }
 
     @app.get("/api/calls")
-    async def calls(limit: int = Query(50, ge=1, le=500), before: str | None = None):
+    async def calls(limit: int = Query(50, ge=1, le=500), before: str | None = None, said: str = ""):
         rows = state.calls
         if before:
             index = next((i for i, c in enumerate(rows) if str(c["id"]) == before), None)
             rows = [] if index is None else rows[index + 1 :]
-        return [summary(c) for c in rows[:limit]]
+        if not said:
+            return [summary(c) for c in rows[:limit]]
+
+        def spoken(c):
+            return any(
+                t["role"] in ("caller", "attendant") and said.lower() in t["text"].lower() for t in c["turns"]
+            )
+
+        return [{**summary(c), "said": spoken(c)} for c in rows[:limit]]
 
     @app.get("/api/calls/{call_id}")
     async def call(call_id: str):
@@ -544,6 +554,11 @@ def create_mock_app(
         setattr(state, kind, list(body))
         return getattr(state, kind)
 
+    @app.put("/api/contacts")
+    async def put_contacts(body: Annotated[list, Body()]):
+        state.contacts = list(body)
+        return state.contacts
+
     @app.get("/api/settings")
     async def get_settings():
         return state.settings
@@ -575,6 +590,10 @@ def create_mock_app(
                     re.fullmatch(r"\d{2,6}", str(k)) and isinstance(v, str) and v for k, v in value.items()
                 ):
                     raise HTTPException(400, "directory must map extensions to names")
+            elif kind == "people":
+                names = set(state.settings["directory"].values())
+                if not isinstance(value, list) or not all(isinstance(p, str) and p in names for p in value):
+                    raise HTTPException(400, f"{key} must be people in the directory")
             elif kind == "map":
                 if not isinstance(value, dict):
                     raise HTTPException(400, f"{key} must be words and sounds")

@@ -26,6 +26,8 @@ log = logging.getLogger("dashboard.contacts")
 
 MAX_CONTACTS = 2000
 MAX_NAME = 60
+# Saving would replace everybody in a file that may only have a typo.
+UNREADABLE = "contacts.json can't be read, so the name wasn't saved. Fix it, or move it away to start again."
 
 
 def number_key(value: str | None) -> str:
@@ -38,7 +40,9 @@ def number_key(value: str | None) -> str:
 
 def clean_name(value: str) -> str | None:
     """A display name with control and bidi-override characters removed, or None if empty."""
-    out = "".join(ch for ch in str(value) if unicodedata.category(ch) not in ("Cc", "Cf") or ch in ("‍",))
+    out = "".join(
+        ch for ch in str(value) if unicodedata.category(ch) not in ("Cc", "Cf", "Cs") or ch in ("‍",)
+    )
     out = " ".join(out.split())[:MAX_NAME]
     return out or None
 
@@ -66,18 +70,22 @@ class Contacts:
 
     def _load(self) -> None:
         if self.path is None or not self.path.is_file():
+            self.error = None
             return
         try:
             mtime = self.path.stat().st_mtime
             if mtime == self._mtime:
+                self.error = None
                 return
             data = json.loads(self.path.read_text(encoding="utf-8"))
+            if not isinstance(data, list):
+                raise ValueError("not a list")
         except (OSError, ValueError) as exc:
             self.error = f"Could not read {self.path.name}: {exc}"
             log.warning("%s", self.error)
             return
         items: dict[str, dict[str, str]] = {}
-        for row in data if isinstance(data, list) else []:
+        for row in data:
             if not isinstance(row, dict):
                 continue
             number = normalise_number(str(row.get("number", "")))
@@ -101,6 +109,7 @@ class Contacts:
             Path(tmp).unlink(missing_ok=True)
             raise
         self._mtime = self.path.stat().st_mtime
+        self.error = None
 
     # --- reads -----------------------------------------------------------------------
     def all(self) -> list[dict[str, str]]:
@@ -136,6 +145,8 @@ class Contacts:
             return "Contacts can't be saved: the dashboard has no writable data folder."
         with self._lock:
             self._load()
+            if self.error:
+                return UNREADABLE
             key = number_key(clean_number)
             if key not in self._items and len(self._items) >= MAX_CONTACTS:
                 return f"The contact list is limited to {MAX_CONTACTS:,} people."
@@ -152,6 +163,8 @@ class Contacts:
             return "Contacts can't be saved: the dashboard has no writable data folder."
         with self._lock:
             self._load()
+            if self.error:
+                return UNREADABLE
             if self._items.pop(number_key(number), None) is not None:
                 try:
                     self._save()

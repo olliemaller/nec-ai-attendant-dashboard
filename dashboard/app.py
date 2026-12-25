@@ -75,6 +75,8 @@ MESSAGE_FILTERS = ("new", "done", "all")
 STATS_RANGES = (7, 30, 90)
 PAGE_SIZE = 50
 ENGINE_BATCH = 500  # the engine's largest page
+CONTACTS_RETRY = 30  # seconds before the engine is sent the contacts again
+CONTACTS_RETRY_LONG = 3600  # ... when it can't take them until it is updated
 SEARCH_SCAN = 2000  # calls looked through per search page
 STATS_SCAN = 5000  # calls looked through for the stats breakdowns
 # Kokoro v1.0 voices (the engine's TTS). The engine accepts any name shaped like these.
@@ -218,8 +220,36 @@ def create_app(
             )
         if not book.writable:
             log.info("contacts are read-only: set server.data_dir to a writable folder to edit them")
+        syncing = asyncio.create_task(sync_contacts())
         yield
+        syncing.cancel()
         await engine.aclose()
+
+    contacts_changed = asyncio.Event()
+    contacts_changed.set()  # once at the start: the engine may have missed a change
+
+    async def sync_contacts() -> None:
+        """Send the engine the household's names, now and after each change, until it has them."""
+        while True:
+            await contacts_changed.wait()
+            contacts_changed.clear()
+            wait = CONTACTS_RETRY
+            try:
+                people = book.all()
+                if book.error or book.path is None or not book.path.is_file():
+                    continue  # never replace the engine's names with a lost file's empty list
+                await engine.put_contacts(people)
+            except EngineError as exc:
+                if exc.status in (404, 405, 413):  # an engine before 0.18.0, or more than it takes
+                    wait = CONTACTS_RETRY_LONG
+                log.info("the engine doesn't have the contacts yet: %s", exc.message)
+            except Exception:  # the names must not stop for good because of one bad moment
+                log.exception("sending the contacts failed")
+            else:
+                continue
+            with contextlib.suppress(TimeoutError):  # a change is sent at once
+                await asyncio.wait_for(contacts_changed.wait(), wait)
+            contacts_changed.set()
 
     app = FastAPI(
         title="NEC AI attendant dashboard",
@@ -317,8 +347,8 @@ def create_app(
             c["contact"] = names.get(number_key(c.get("caller"))) if c.get("caller") else None
         return calls
 
-    async def fetch_calls(limit: int, before: str | None = None) -> list[dict]:
-        return with_names(model.calls(await engine.calls(limit=limit, before=before or None)))
+    async def fetch_calls(limit: int, before: str | None = None, said: str = "") -> list[dict]:
+        return with_names(model.calls(await engine.calls(limit=limit, before=before or None, said=said)))
 
     async def new_message_count() -> int | None:
         try:
@@ -623,7 +653,11 @@ def create_app(
                 hay = " ".join(
                     str(c.get(k) or "") for k in ("caller", "caller_name", "contact", "target", "extension")
                 ).casefold()
-                if needle not in hay and not (query_digits and query_digits in number_key(c["caller"])):
+                if (
+                    not c["said"]
+                    and needle not in hay
+                    and not (query_digits and query_digits in number_key(c["caller"]))
+                ):
                     return False
             return True
 
@@ -637,8 +671,9 @@ def create_app(
             more = len(found) >= PAGE_SIZE
             cursor = found[-1]["id"] if found else None
         else:
+            said = query if len(query) >= 3 else ""
             while scanned < SEARCH_SCAN and len(found) < PAGE_SIZE:
-                batch = await fetch_calls(ENGINE_BATCH, cursor)
+                batch = await fetch_calls(ENGINE_BATCH, cursor, said)
                 if not batch:
                     more = False
                     break
@@ -922,6 +957,8 @@ def create_app(
     def change_contact(form: dict) -> str | None:
         action = form.get("action")
         number = str(form.get("number", ""))[:64]
+        if action in ("save", "remove"):
+            contacts_changed.set()
         if action == "save":
             return book.set(number, str(form.get("name", ""))[:200])
         if action == "remove":
@@ -945,7 +982,7 @@ def create_app(
         """Add, remove or replace numbers on the allow or block list. Returns an error, or None."""
         action = form.get("action")
         current = model.numbers(await engine.get_list(kind))
-        error = None
+        error = name_error = None
         if action == "add":
             number = normalise_number(str(form.get("number", "")))
             if number is None:
@@ -954,7 +991,8 @@ def create_app(
                 current = [*current, number]
                 name = str(form.get("name", "")).strip()
                 if name and book.writable:
-                    error = book.set(number, name)
+                    name_error = book.set(number, name)  # the number is still added
+                    contacts_changed.set()
         elif action == "remove":
             target = number_key(str(form.get("number", "")))
             current = [n for n in current if number_key(n) != target]
@@ -973,14 +1011,28 @@ def create_app(
         if error:
             return error
         await engine.put_list(kind, current)
-        return None
+        return name_error
 
     # --- settings --------------------------------------------------------------------
     @app.get("/settings", response_class=HTMLResponse)
     async def settings_page(request: Request):
         session = require_session(request)
         current = model.settings(await engine.settings())
-        return render(request, "settings.html", session, s=current, errors={}, voices=voices_for(current))
+        return render(
+            request,
+            "settings.html",
+            session,
+            s=current,
+            errors={},
+            voices=voices_for(current),
+            people=people_in(current),
+        )
+
+    def people_in(current: dict) -> list[str]:
+        """The directory's people, once each: not its rooms ("the kitchen")."""
+        directory = current.get("directory") if isinstance(current.get("directory"), dict) else {}
+        names = [n for n in directory.values() if isinstance(n, str) and not n.lower().startswith("the ")]
+        return list(dict.fromkeys(names))
 
     def voices_for(current: dict) -> list[str]:
         voice = str(current.get("voice") or "")
@@ -1002,6 +1054,7 @@ def create_app(
                 s=merged,
                 errors=errs,
                 voices=voices_for(current),
+                people=people_in(current),
             )
 
         if errors:
@@ -2219,6 +2272,8 @@ def parse_settings_form(form: dict[str, Any], current: dict[str, Any] | None = N
     # An unticked box sends nothing, nor does a page from before the update: the marker tells them apart.
     if known is not None and "away" in known and "away_shown" in form:
         changes["away"] = _as_bool(form, "away")
+    if known is not None and "do_not_disturb" in known and "do_not_disturb_shown" in form:
+        changes["do_not_disturb"] = [key[4:] for key in form if key.startswith("dnd:")]
     number("barge_rms", int, 0, 32767, "Barge-in level")
     number("barge_echo_factor", float, 0.0, 10.0, "Echo factor")
     number("max_call_seconds", int, 30, 3600, "Maximum call length")
