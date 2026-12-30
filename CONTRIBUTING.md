@@ -8,8 +8,9 @@ By opening a pull request, or sending a Contribution any other way, and stating 
 agree that:
 
 1. **You keep your copyright.** Nothing here transfers it.
-2. **Copyright licence.** You grant Oliver Maller a perpetual, worldwide, non-exclusive, royalty-free, irrevocable licence
-   to use, copy, change, publish, distribute and sublicense your Contribution, alone or with other work, under any terms,
+2. **Copyright licence.** In return for your Contribution being considered, you grant Oliver Maller, his successors and
+   anyone he transfers the project to, a transferable, perpetual, worldwide, non-exclusive, royalty-free, irrevocable
+   licence to use, copy, change, publish, communicate to the public, distribute and sublicense your Contribution, alone or with other work, under any terms,
    including paid and proprietary ones. No payment is owed to you.
 3. **Patent licence.** You grant Oliver Maller, and everyone who receives the project from him, a licence on the same basis
    for any patent of yours that your Contribution alone, or together with the project, would infringe.
@@ -21,4 +22,4 @@ agree that:
 6. **No warranty from you.** Apart from clause 4, you give your Contribution as is.
 7. **No obligation.** Oliver Maller doesn't have to use your Contribution.
 
-A Contribution sent without that statement won't be merged.
+A Contribution sent without that statement won't be merged. Automated dependency updates are excepted.
