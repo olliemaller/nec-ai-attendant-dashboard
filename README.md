@@ -8,7 +8,7 @@
 <p align="center">
   <a href="https://github.com/olliemaller/nec-ai-attendant-dashboard/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/olliemaller/nec-ai-attendant-dashboard/ci.yml?branch=main&style=for-the-badge&label=checks&labelColor=000000" alt="Checks"></a>
   <img src="https://img.shields.io/badge/Python-3.12%2B-FFFFFF?style=for-the-badge&logo=python&logoColor=white&labelColor=000000" alt="Python 3.12+">
-  <a href="https://github.com/olliemaller/nec-ai-attendant-dashboard/blob/main/LICENSE"><img src="https://img.shields.io/github/license/olliemaller/nec-ai-attendant-dashboard?style=for-the-badge&label=licence&color=FFFFFF&labelColor=000000" alt="Licence"></a>
+  <a href="https://github.com/olliemaller/nec-ai-attendant-dashboard/blob/main/LICENSE.md"><img src="https://img.shields.io/badge/licence-PolyForm%20Noncommercial-FFFFFF?style=for-the-badge&labelColor=000000" alt="Licence"></a>
   <a href="https://maller.com.au/projects/ai-phone-attendant/"><img src="https://img.shields.io/badge/Read-the%20write--up-FFFFFF?style=for-the-badge&labelColor=000000" alt="Read the write-up"></a>
   <a href="https://maller.com.au/"><img src="https://img.shields.io/badge/Site-maller.com.au-FFFFFF?style=for-the-badge&labelColor=000000" alt="maller.com.au"></a>
 </p>
@@ -380,4 +380,16 @@ and a message's `caller_number`.
 
 ## Licence
 
-MIT. See [LICENSE](LICENSE).
+**Using this at home? It's free. Install it, change it and share it.** Charities, schools and government can use it free
+too. If you pass on a copy or your own version, keep the `Required Notice` lines that credit Oliver Maller.
+
+**Using it for a business?** That needs a paid [business licence](COMMERCIAL.md), which helps pay for the work. Not sure
+which you are, or want to try it first? [Just ask](https://maller.com.au/#contact).
+
+The full terms are the [PolyForm Noncommercial License 1.0.0](LICENSE.md). The Inter font keeps its own licence, the SIL Open Font License.
+
+Version 0.16.0 and earlier stay under the MIT licence.
+
+## Contributing
+
+Bug reports, ideas and fixes are welcome. For code, please read the short summary in [CONTRIBUTING.md](CONTRIBUTING.md).

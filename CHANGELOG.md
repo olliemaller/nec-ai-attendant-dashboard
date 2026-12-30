@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-30
+
+### Changed
+
+- **New licence.** Free for home and other non-commercial use under the PolyForm Noncommercial License 1.0.0; businesses
+  need a business licence (COMMERCIAL.md). Version 0.16.0 and earlier stay under MIT. Nothing else changed.
+
 ## [0.16.0] - 2026-12-25
 
 ### Added
