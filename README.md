@@ -380,12 +380,16 @@ and a message's `caller_number`.
 
 ## Licence
 
-Free for home and other non-commercial use under the [PolyForm Noncommercial License 1.0.0](LICENSE.md). Businesses
-need a [business licence](COMMERCIAL.md). If you pass on a copy or your own version, keep the `Required Notice` lines
-that credit Oliver Maller. The Inter font keeps its own licence, the SIL Open Font License.
+**Using this at home? It's free. Install it, change it and share it.** Charities, schools and government can use it free
+too. If you pass on a copy or your own version, keep the `Required Notice` lines that credit Oliver Maller.
+
+**Using it for a business?** That needs a paid [business licence](COMMERCIAL.md), which helps pay for the work. Not sure
+which you are, or want to try it first? [Just ask](https://maller.com.au/#contact).
+
+The full terms are the [PolyForm Noncommercial License 1.0.0](LICENSE.md). The Inter font keeps its own licence, the SIL Open Font License.
 
 Version 0.16.0 and earlier stay under the MIT licence.
 
 ## Contributing
 
-Contributions need the terms in [CONTRIBUTING.md](CONTRIBUTING.md).
+Bug reports, ideas and fixes are welcome. For code, please read the short summary in [CONTRIBUTING.md](CONTRIBUTING.md).
