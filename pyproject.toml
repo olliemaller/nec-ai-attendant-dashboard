@@ -3,8 +3,8 @@ name = "nec-ai-attendant-dashboard"
 dynamic = ["version"]
 description = "Self-hosted LAN web dashboard for the NEC AI phone attendant"
 readme = "README.md"
-license = "MIT"
-authors = [{ name = "olliemaller" }]
+license = "PolyForm-Noncommercial-1.0.0"
+authors = [{ name = "Oliver Maller" }]
 requires-python = ">=3.12"
 
 [tool.setuptools.dynamic]

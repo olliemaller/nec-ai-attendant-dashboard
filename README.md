@@ -8,7 +8,7 @@
 <p align="center">
   <a href="https://github.com/olliemaller/nec-ai-attendant-dashboard/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/olliemaller/nec-ai-attendant-dashboard/ci.yml?branch=main&style=for-the-badge&label=checks&labelColor=000000" alt="Checks"></a>
   <img src="https://img.shields.io/badge/Python-3.12%2B-FFFFFF?style=for-the-badge&logo=python&logoColor=white&labelColor=000000" alt="Python 3.12+">
-  <a href="https://github.com/olliemaller/nec-ai-attendant-dashboard/blob/main/LICENSE"><img src="https://img.shields.io/github/license/olliemaller/nec-ai-attendant-dashboard?style=for-the-badge&label=licence&color=FFFFFF&labelColor=000000" alt="Licence"></a>
+  <a href="https://github.com/olliemaller/nec-ai-attendant-dashboard/blob/main/LICENSE.md"><img src="https://img.shields.io/badge/licence-PolyForm%20Noncommercial-FFFFFF?style=for-the-badge&labelColor=000000" alt="Licence"></a>
   <a href="https://maller.com.au/projects/ai-phone-attendant/"><img src="https://img.shields.io/badge/Read-the%20write--up-FFFFFF?style=for-the-badge&labelColor=000000" alt="Read the write-up"></a>
   <a href="https://maller.com.au/"><img src="https://img.shields.io/badge/Site-maller.com.au-FFFFFF?style=for-the-badge&labelColor=000000" alt="maller.com.au"></a>
 </p>
@@ -380,4 +380,13 @@ and a message's `caller_number`.
 
 ## Licence
 
-MIT. See [LICENSE](LICENSE).
+Free for home and other non-commercial use under the [PolyForm Noncommercial License 1.0.0](LICENSE.md). Businesses
+need a [business licence](COMMERCIAL.md). If you pass on a copy or your own version, keep the `Required Notice` lines
+that credit Oliver Maller. The Inter font keeps its own licence, the SIL Open Font License.
+
+Version 0.16.0 and earlier stay under the MIT licence.
+
+## Contributing
+
+By sending a change, you confirm it is yours to give, you keep your copyright, and you let Oliver Maller use and license
+it under any terms, including the business licence.

@@ -41,10 +41,10 @@ jobs:
       - name: Build the tarball
         if: steps.v.outputs.todo == 'true'
         run: |
-          git archive HEAD dashboard requirements.txt LICENSE README.md config.example.toml \
+          git archive HEAD dashboard requirements.txt LICENSE.md COMMERCIAL.md README.md config.example.toml \
             | tar x -C "$RUNNER_TEMP"
           (cd "$RUNNER_TEMP" && tar czf "$GITHUB_WORKSPACE/attendant-dashboard.tar.gz" \
-            dashboard requirements.txt LICENSE README.md config.example.toml)
+            dashboard requirements.txt LICENSE.md COMMERCIAL.md README.md config.example.toml)
           sha256sum attendant-dashboard.tar.gz > SHA256SUMS
       - name: Release notes from CHANGELOG.md
         if: steps.v.outputs.todo == 'true'
