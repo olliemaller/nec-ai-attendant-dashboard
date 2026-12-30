@@ -388,5 +388,4 @@ Version 0.16.0 and earlier stay under the MIT licence.
 
 ## Contributing
 
-By sending a change, you confirm it is yours to give, you keep your copyright, and you let Oliver Maller use and license
-it under any terms, including the business licence.
+Contributions need the terms in [CONTRIBUTING.md](CONTRIBUTING.md).
